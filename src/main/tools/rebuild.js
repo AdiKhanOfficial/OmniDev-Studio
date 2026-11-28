@@ -36,6 +36,7 @@ const path = require('path');
 const { spawnSync, exec, execFile } = require('child_process');
 const os = require('os');
 const workspaceManager = require('../workspace');
+const jobsManager = require('../jobs');
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -51,44 +52,25 @@ function ensureDir(dirPath) {
   return dirPath;
 }
 
-// Async, non-blocking external-tool runner. Never blocks the Electron main
-// process, always has a timeout, kills the whole process tree on timeout
-// (so a hung apktool/jadx can't wedge the app), and caps buffered output so a
-// chatty tool can't blow up memory.
-function runTool(cmd, opts = {}) {
+// Runs an external RE/rebuild tool as a TRACKED job so it appears in the Jobs
+// list with live output and a cancel button (instead of running invisibly),
+// never blocks the main process, times out with a tree-kill, and caps memory.
+async function runTool(cmd, opts = {}) {
   const timeout = opts.timeout || 120000;
-  const maxBuffer = opts.maxBuffer || 64 * 1024 * 1024; // 64 MB hard cap
-  return new Promise((resolve) => {
-    const child = exec(cmd, {
-      timeout,
-      encoding: 'utf8',
-      maxBuffer,
-      windowsHide: true,
-      killSignal: 'SIGKILL',
-      cwd: opts.cwd || process.cwd(),
-      env: { ...process.env, ...(opts.env || {}) }
-    }, (e, stdout, stderr) => {
-      if (e) {
-        // On timeout/kill, make sure no orphaned child tree lingers (Windows)
-        if ((e.killed || e.signal) && process.platform === 'win32' && child.pid) {
-          try { execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], () => {}); } catch (_) {}
-        }
-        const overflow = /maxBuffer/i.test(e.message || '');
-        resolve({
-          ok: false,
-          stdout: (stdout || '').toString().trim(),
-          stderr: (stderr || e.message || '').toString().trim(),
-          code: e.code,
-          timedOut: Boolean(e.killed || e.signal),
-          error: e.killed || e.signal
-            ? `Tool timed out after ${Math.round(timeout / 1000)}s and was terminated.`
-            : overflow ? 'Tool produced too much output and was stopped (memory limit).' : undefined
-        });
-      } else {
-        resolve({ ok: true, stdout: (stdout || '').toString().trim(), stderr: (stderr || '').toString().trim() });
-      }
-    });
+  const r = await jobsManager.runTracked({
+    command: cmd,
+    label: opts.label || cmd,
+    cwd: opts.cwd || workspaceManager.getWorkspace(),
+    timeout
   });
+  return {
+    ok: r.ok,
+    stdout: r.stdout,
+    stderr: r.stderr,
+    code: r.code,
+    timedOut: r.timedOut,
+    error: r.timedOut ? `Tool timed out after ${Math.round(timeout / 1000)}s and was terminated.` : undefined
+  };
 }
 
 function findTool(names) {
@@ -944,6 +926,30 @@ async function install_re_tool({ tool }) {
       desc: 'Prettier — JS/CSS/HTML formatter (useful for unminifying)',
       npm: 'npm install -g prettier',
       check: 'prettier --version'
+    },
+    capa: {
+      desc: 'capa — detect capabilities + MITRE ATT&CK in executables',
+      pip: 'pip install flare-capa',
+      manual: 'Download from https://github.com/mandiant/capa/releases',
+      check: 'capa --version'
+    },
+    floss: {
+      desc: 'FLOSS — extract obfuscated/stack/encoded strings',
+      pip: 'pip install flare-floss',
+      manual: 'Download from https://github.com/mandiant/flare-floss/releases',
+      check: 'floss --version'
+    },
+    die: {
+      desc: 'Detect It Easy (diec) — packer/compiler/protector detection',
+      manual: 'Download from https://github.com/horsicq/DIE-engine/releases (diec.exe console tool)',
+      scoop: 'scoop install detect-it-easy',
+      check: 'diec --version'
+    },
+    upx: {
+      desc: 'UPX — executable packer/unpacker',
+      winget: 'winget install UPX.UPX',
+      scoop: 'scoop install upx',
+      check: 'upx --version'
     }
   };
 
@@ -1051,6 +1057,75 @@ async function run_r2({ path: filePath, commands, write_mode = false }) {
   };
 }
 
+// ─── Power-tool wrappers (external RE tools, run as tracked jobs) ─────────────
+
+async function ghidra_decompile({ path: binPath, output_dir, function_name }) {
+  const abs = resolvePath(binPath);
+  if (!fs.existsSync(abs)) throw new Error(`File not found: ${binPath}`);
+  const headless = findTool(['analyzeHeadless', 'analyzeHeadless.bat']);
+  if (!headless) return { error: 'Ghidra analyzeHeadless not found on PATH. Install Ghidra (install_re_tool { tool: "ghidra" }) and add its support/ folder to PATH.' };
+  const workRoot = workspaceManager.getInfo().path || process.cwd();
+  const outDir = ensureDir(resolvePath(output_dir || `decompiled/${path.basename(binPath)}_ghidra`));
+  const proj = `omnidev_${Date.now()}`;
+  // Use Ghidra's built-in DecompileHeadless-style postscript via -postScript is complex;
+  // run analysis and export C with the bundled script if available.
+  const cmd = `"${headless}" "${outDir}" ${proj} -import "${abs}" -deleteProject -scriptPath "${outDir}" -postScript ghidra_scripts/DecompileToC.java 2>&1`;
+  const r = await runTool(cmd, { timeout: 600000, cwd: workRoot, label: `ghidra decompile ${path.basename(binPath)}` });
+  return {
+    tool: 'ghidra', success: r.ok, output_dir: path.relative(workRoot, outDir),
+    output: (r.stdout || r.stderr || '').slice(-8000),
+    note: r.ok ? 'Analysis complete. For full C output, add a DecompileToC.java script, or use run_r2 with pdc for quick decompilation.' : 'Ghidra run failed — check output. Quick alternative: run_r2 { commands: "aaa; pdc @ main" }.'
+  };
+}
+
+async function capa_analyze({ path: binPath }) {
+  const abs = resolvePath(binPath);
+  if (!fs.existsSync(abs)) throw new Error(`File not found: ${binPath}`);
+  if (!findTool(['capa', 'capa.exe'])) return { error: 'capa not found. Install with install_re_tool { tool: "capa" }.' };
+  const r = await runTool(`capa -q "${abs}"`, { timeout: 300000, label: `capa ${path.basename(binPath)}` });
+  return { tool: 'capa', success: r.ok, capabilities: (r.stdout || r.stderr || '').slice(-16000) };
+}
+
+async function floss_strings({ path: binPath }) {
+  const abs = resolvePath(binPath);
+  if (!fs.existsSync(abs)) throw new Error(`File not found: ${binPath}`);
+  if (!findTool(['floss', 'floss.exe'])) return { error: 'FLOSS not found. Install with install_re_tool { tool: "floss" }.' };
+  const r = await runTool(`floss -q "${abs}"`, { timeout: 300000, label: `floss ${path.basename(binPath)}` });
+  return { tool: 'floss', success: r.ok, strings: (r.stdout || r.stderr || '').slice(-16000) };
+}
+
+async function detect_packer({ path: binPath }) {
+  const abs = resolvePath(binPath);
+  if (!fs.existsSync(abs)) throw new Error(`File not found: ${binPath}`);
+  if (!findTool(['diec', 'diec.exe'])) return { error: 'Detect It Easy (diec) not found. Install with install_re_tool { tool: "die" }.' };
+  const r = await runTool(`diec "${abs}"`, { timeout: 60000, label: `detect packer ${path.basename(binPath)}` });
+  return { tool: 'detect-it-easy', success: r.ok, detection: (r.stdout || r.stderr || '').trim() };
+}
+
+async function upx_unpack({ path: binPath, output_path }) {
+  const abs = resolvePath(binPath);
+  if (!fs.existsSync(abs)) throw new Error(`File not found: ${binPath}`);
+  if (!findTool(['upx', 'upx.exe'])) return { error: 'UPX not found. Install with install_re_tool { tool: "upx" }.' };
+  const out = resolvePath(output_path || binPath.replace(/(\.[^.]+)?$/, '_unpacked$1'));
+  const r = await runTool(`upx -d -o "${out}" "${abs}"`, { timeout: 120000, label: `upx unpack ${path.basename(binPath)}` });
+  return { tool: 'upx', success: r.ok, output_file: r.ok ? path.relative(workspaceManager.getWorkspace(), out) : null, output: (r.stdout || r.stderr || '').trim() };
+}
+
+async function frida_ps() {
+  if (!findTool(['frida-ps', 'frida-ps.exe'])) return { error: 'Frida not found. Install with install_re_tool { tool: "frida" }.' };
+  const r = await runTool(`frida-ps`, { timeout: 30000, label: 'frida-ps' });
+  return { tool: 'frida', success: r.ok, processes: (r.stdout || r.stderr || '').slice(-12000) };
+}
+
+async function frida_trace({ target, functions = '', spawn = false }) {
+  if (!target) throw new Error('"target" (process name/pid, or path for spawn) is required.');
+  if (!findTool(['frida-trace', 'frida-trace.exe'])) return { error: 'Frida not found. Install with install_re_tool { tool: "frida" }.' };
+  const inc = functions ? functions.split(',').map(f => `-i "${f.trim()}"`).join(' ') : '-i "*"';
+  const cmd = `frida-trace ${spawn ? '-f' : ''} "${target}" ${inc}`;
+  const r = await runTool(cmd, { timeout: 60000, label: `frida-trace ${target}` });
+  return { tool: 'frida-trace', success: r.ok, output: (r.stdout || r.stderr || '').slice(-12000), note: 'Live tracing runs until timeout; use for a quick capture.' };
+}
+
 // ─── Exports ─────────────────────────────────────────────────────────────────
 
 module.exports = {
@@ -1068,5 +1143,12 @@ module.exports = {
   unminify_js,
   smali_patch,
   install_re_tool,
-  run_r2
+  run_r2,
+  ghidra_decompile,
+  capa_analyze,
+  floss_strings,
+  detect_packer,
+  upx_unpack,
+  frida_ps,
+  frida_trace
 };

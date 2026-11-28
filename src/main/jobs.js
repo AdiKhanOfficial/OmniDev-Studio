@@ -171,6 +171,92 @@ class JobsManager extends EventEmitter {
     }
   }
 
+  /**
+   * Run an external command as a TRACKED job (shows in the Jobs list with live
+   * output + a cancel button), and resolve with its full output. Used by the
+   * reverse-engineering / rebuild tools so long operations like apk_decode,
+   * jadx, ghidra or capa are visible and cancellable instead of running
+   * invisibly in the background.
+   */
+  runTracked({ command, label, cwd, timeout = 120000, shell = null }) {
+    const jobId = this.createJobId();
+    const isWin = os.platform() === 'win32';
+    const chosenShell = shell || (isWin ? 'powershell.exe' : '/bin/bash');
+    const job = {
+      id: jobId,
+      command: label || command,
+      shell: chosenShell,
+      cwd: cwd || workspaceManager.getWorkspace(),
+      status: 'running',
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      exitCode: null,
+      outputLines: [],
+      isAsync: true,
+      timeoutSeconds: Math.round(timeout / 1000),
+      process: null
+    };
+    this.jobs.set(jobId, job);
+    this.emit('jobStarted', this.sanitizeJob(job));
+
+    let shellArgs;
+    if (chosenShell.toLowerCase().includes('powershell')) shellArgs = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command];
+    else if (chosenShell.toLowerCase().includes('cmd')) shellArgs = ['/c', command];
+    else shellArgs = ['-c', command];
+
+    const child = spawn(chosenShell, shellArgs, { cwd: job.cwd, env: { ...process.env }, windowsHide: true });
+    job.process = child;
+    job.pid = child.pid;
+
+    let outBuf = '', errBuf = '';
+    let bufOut = '', bufErr = '', flushTimer = null;
+    const flush = () => {
+      if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+      if (bufErr) { this.emit('jobOutput', { id: jobId, text: bufErr, isError: true }); bufErr = ''; }
+      if (bufOut) { this.emit('jobOutput', { id: jobId, text: bufOut, isError: false }); bufOut = ''; }
+    };
+    const sched = () => { if (!flushTimer) flushTimer = setTimeout(flush, 120); };
+    const append = (text, isErr) => {
+      const str = text.toString();
+      if (isErr) errBuf += str; else outBuf += str;
+      const time = new Date().toLocaleTimeString();
+      for (const line of str.split(/\r?\n/)) { if (line) job.outputLines.push({ time, text: line, isError: isErr }); }
+      if (job.outputLines.length > 5000) job.outputLines.splice(0, job.outputLines.length - 5000);
+      if (bufOut.length + bufErr.length >= 64 * 1024) flush(); else sched();
+    };
+    child.stdout.setEncoding('utf8').on('data', d => append(d, false));
+    child.stderr.setEncoding('utf8').on('data', d => append(d, true));
+
+    let timer = null;
+    if (timeout > 0) {
+      timer = setTimeout(() => {
+        if (job.status === 'running') this.cancelJob(jobId, `Timed out after ${Math.round(timeout / 1000)}s`);
+      }, timeout);
+    }
+
+    return new Promise((resolve) => {
+      const finish = (code, errMsg) => {
+        if (timer) clearTimeout(timer);
+        flush();
+        const cancelled = job.status === 'cancelled';
+        if (!cancelled) job.status = code === 0 ? 'completed' : 'failed';
+        job.exitCode = code;
+        job.finishedAt = new Date().toISOString();
+        job.process = null;
+        this.emit('jobFinished', this.sanitizeJob(job));
+        resolve({
+          ok: code === 0 && !cancelled,
+          stdout: outBuf.trim(),
+          stderr: (errBuf || errMsg || '').trim(),
+          code,
+          timedOut: cancelled
+        });
+      };
+      child.on('close', (code) => finish(code));
+      child.on('error', (err) => finish(-1, err.message));
+    });
+  }
+
   cancelJob(jobId, reason = 'Cancelled by user') {
     const job = this.jobs.get(jobId);
     if (!job || job.status !== 'running') {

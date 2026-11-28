@@ -11,9 +11,22 @@ const fs = require('fs');
 const path = require('path');
 const workspaceManager = require('./workspace');
 
-const IGNORE = new Set(['node_modules', '.git', '.venv', 'venv', 'dist', 'build', 'out', 'vendor', '.next', '.nuxt', 'coverage', '.cache', '.omnidev', '__pycache__']);
-const MAX_TOTAL_BYTES = 200 * 1024 * 1024; // refuse to snapshot very large workspaces
+const IGNORE = new Set([
+  'node_modules', '.git', '.venv', 'venv', 'dist', 'build', 'out', 'vendor', '.next', '.nuxt',
+  'coverage', '.cache', '.omnidev', '__pycache__', 'bower_components', '.gradle', 'target', 'Pods',
+  '.pytest_cache', '.mypy_cache', '.tox', '.parcel-cache', '.turbo', '.svelte-kit', 'obj', '.idea', '.vs'
+]);
+const MAX_TOTAL_BYTES = 200 * 1024 * 1024;   // refuse to snapshot very large workspaces
+const MAX_FILE_BYTES = 50 * 1024 * 1024;     // skip individual huge files from checkpoints
 const MAX_CHECKPOINTS = 20;
+
+// Reject ignored dirs at ANY depth, and skip oversized individual files.
+function cpFilter(src) {
+  const base = path.basename(src);
+  if (IGNORE.has(base)) return false;
+  try { const st = fs.statSync(src); if (st.isFile() && st.size > MAX_FILE_BYTES) return false; } catch {}
+  return true;
+}
 
 function root() { return workspaceManager.getWorkspace(); }
 function cpDir() { return path.join(root(), '.omnidev', 'checkpoints'); }
@@ -35,7 +48,7 @@ function measure(dir) {
       if (IGNORE.has(it.name)) continue;
       const full = path.join(d, it.name);
       if (it.isDirectory()) walk(full);
-      else { try { total += fs.statSync(full).size; files++; } catch {} }
+      else { try { const sz = fs.statSync(full).size; if (sz <= MAX_FILE_BYTES) { total += sz; files++; } } catch {} }
       if (total > MAX_TOTAL_BYTES) return;
     }
   };
@@ -46,12 +59,16 @@ function measure(dir) {
 function copyTree(src, dest) {
   // Copy each top-level entry individually so the checkpoint folder (which
   // lives under .omnidev inside the workspace) is never copied into itself.
+  // cpFilter prunes ignored dirs at every depth (not just the top level).
   fs.mkdirSync(dest, { recursive: true });
   let items;
   try { items = fs.readdirSync(src, { withFileTypes: true }); } catch { return; }
   for (const it of items) {
     if (IGNORE.has(it.name)) continue;
-    fs.cpSync(path.join(src, it.name), path.join(dest, it.name), { recursive: true });
+    if (it.isFile()) {
+      try { if (fs.statSync(path.join(src, it.name)).size > MAX_FILE_BYTES) continue; } catch {}
+    }
+    fs.cpSync(path.join(src, it.name), path.join(dest, it.name), { recursive: true, filter: cpFilter });
   }
 }
 
@@ -92,8 +109,7 @@ function restore(id) {
   try { safety = create('auto-before-restore').id; } catch {}
 
   // Overwrite workspace files from the checkpoint (does not delete newer files)
-  const filter = (s) => !IGNORE.has(path.basename(s));
-  fs.cpSync(src, root(), { recursive: true, force: true, filter });
+  fs.cpSync(src, root(), { recursive: true, force: true, filter: cpFilter });
   workspaceManager.notifyChanged();
   return { restored: id, label: entry.label, safety_checkpoint: safety };
 }

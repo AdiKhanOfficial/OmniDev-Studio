@@ -24,6 +24,7 @@ const backups = require('./backups');
 const checkpoints = require('./checkpoints');
 const vault = require('./vault');
 const triggersManager = require('./triggers');
+const skillsManager = require('./skills-manager');
 const discovery = require('./discovery');
 const dbTools = require('./tools/database');
 const mysqlTools = require('./tools/mysql');
@@ -537,6 +538,11 @@ ipcMain.handle('reload-plugins', async () => {
   const plugins = await pluginsManager.reloadAll();
   return { plugins, toolsCount: toolRegistry.getSchemas().length };
 });
+
+// Client skills (Claude / Codex / Antigravity SKILL.md skills)
+ipcMain.handle('list-all-client-skills', () => skillsManager.listAll());
+ipcMain.handle('list-client-skills', (event, client) => skillsManager.listClientSkills(client));
+ipcMain.handle('toggle-client-skill', (event, { client, folder, enabled }) => skillsManager.setEnabled(client, folder, enabled));
 
 ipcMain.handle('open-plugins-dir', () => {
   const { shell } = require('electron');

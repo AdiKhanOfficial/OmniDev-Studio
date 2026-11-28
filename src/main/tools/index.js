@@ -6,6 +6,7 @@ const system = require('./system');
 const browser = require('./browser');
 const reversing = require('./reversing');
 const rebuild = require('./rebuild');
+const reAdvanced = require('./re_advanced');
 const mysql = require('./mysql');
 const scaffold = require('./scaffold');
 const devtools = require('./devtools');
@@ -37,6 +38,10 @@ const TOOL_CATEGORY = {
   elf_info: 'Reverse Engineering', find_pattern: 'Reverse Engineering', xor_bruteforce: 'Reverse Engineering',
   decode_payload: 'Reverse Engineering', checksec_binary: 'Reverse Engineering', disassemble_bytes: 'Reverse Engineering',
   extract_urls: 'Reverse Engineering', compare_files: 'Reverse Engineering', yara_scan: 'Reverse Engineering',
+  pe_imports: 'Reverse Engineering', elf_symbols: 'Reverse Engineering', macho_info: 'Reverse Engineering',
+  wasm_info: 'Reverse Engineering', find_crypto: 'Reverse Engineering', fuzzy_hash: 'Reverse Engineering', re_triage: 'Reverse Engineering',
+  ghidra_decompile: 'Rebuild & Decompile', capa_analyze: 'Rebuild & Decompile', floss_strings: 'Rebuild & Decompile',
+  detect_packer: 'Rebuild & Decompile', upx_unpack: 'Rebuild & Decompile', frida_ps: 'Rebuild & Decompile', frida_trace: 'Rebuild & Decompile',
   apk_decode: 'Rebuild & Decompile', apk_rebuild: 'Rebuild & Decompile', apk_sign: 'Rebuild & Decompile',
   apk_info: 'Rebuild & Decompile', jadx_decompile: 'Rebuild & Decompile', jar_extract: 'Rebuild & Decompile',
   jar_rebuild: 'Rebuild & Decompile', java_compile: 'Rebuild & Decompile', dotnet_decompile: 'Rebuild & Decompile',
@@ -747,7 +752,7 @@ class ToolRegistry extends EventEmitter {
     this.register('install_re_tool', 'Check if a reverse engineering tool is installed and provide installation instructions or auto-install it. Supported: jadx, apktool, ilspycmd, yara, radare2, ghidra, frida, objdump, adb, prettier.', {
       type: 'object',
       properties: {
-        tool: { type: 'string', enum: ['jadx', 'apktool', 'ilspycmd', 'yara', 'radare2', 'ghidra', 'frida', 'objdump', 'adb', 'prettier'], description: 'Tool name to check/install' }
+        tool: { type: 'string', enum: ['jadx', 'apktool', 'ilspycmd', 'yara', 'radare2', 'ghidra', 'frida', 'objdump', 'adb', 'prettier', 'capa', 'floss', 'die', 'upx'], description: 'Tool name to check/install' }
       },
       required: ['tool']
     }, rebuild.install_re_tool, false);
@@ -761,6 +766,78 @@ class ToolRegistry extends EventEmitter {
       },
       required: ['path', 'commands']
     }, rebuild.run_r2, false);
+
+    // 8b. Advanced RE — self-contained deep parsing
+    this.register('pe_imports', 'Parse a PE (EXE/DLL) import table (DLLs + functions), export table, and compute its imphash — essential for malware clustering and understanding a binary\'s capabilities. No external tools needed.', {
+      type: 'object', properties: { path: { type: 'string', description: 'Relative path to the PE file' } }, required: ['path']
+    }, reAdvanced.pe_imports, false);
+
+    this.register('elf_symbols', 'Parse an ELF binary\'s symbol tables (functions/objects) and the shared libraries it needs (DT_NEEDED). No external tools needed.', {
+      type: 'object', properties: { path: { type: 'string', description: 'Relative path to the ELF file' } }, required: ['path']
+    }, reAdvanced.elf_symbols, false);
+
+    this.register('macho_info', 'Parse a Mach-O (macOS) binary: architecture, segments, and linked dylibs. Detects fat/universal binaries. No external tools needed.', {
+      type: 'object', properties: { path: { type: 'string', description: 'Relative path to the Mach-O file' } }, required: ['path']
+    }, reAdvanced.macho_info, false);
+
+    this.register('wasm_info', 'Parse a WebAssembly (.wasm) module: sections, imports, exports, and function count. Essential for web app reverse engineering. No external tools needed.', {
+      type: 'object', properties: { path: { type: 'string', description: 'Relative path to the .wasm file' } }, required: ['path']
+    }, reAdvanced.wasm_info, false);
+
+    this.register('find_crypto', 'Scan a binary for well-known cryptographic/encoding constants (AES S-box, SHA/MD5 init, Base64 alphabet, zlib, CRC32) and report their offsets. Identifies which algorithms a binary likely uses.', {
+      type: 'object', properties: { path: { type: 'string', description: 'Relative path to the binary' } }, required: ['path']
+    }, reAdvanced.find_crypto, false);
+
+    this.register('fuzzy_hash', 'Compute clustering fingerprints for a file: SHA-256, imphash (for PE), and a piecewise fuzzy digest. Compare across samples to find related/variant binaries.', {
+      type: 'object', properties: { path: { type: 'string', description: 'Relative path to the file' } }, required: ['path']
+    }, reAdvanced.fuzzy_hash, false);
+
+    this.register('re_triage', 'One-shot automated triage report for a binary: identifies format, hashes, entropy (packing), IOCs, crypto constants, imphash, PE/ELF security + imports, and flags suspicious APIs. The fastest way to understand an unknown sample.', {
+      type: 'object', properties: {
+        path: { type: 'string', description: 'Relative path to the binary to triage' },
+        yara_rules: { type: 'string', description: 'Optional path to a .yar rules file to include' }
+      }, required: ['path']
+    }, reAdvanced.re_triage, false);
+
+    // 8c. Power-tool wrappers
+    this.register('ghidra_decompile', 'Run Ghidra headless analysis on a binary to produce decompiled output. Requires Ghidra (install_re_tool). For quick decompilation, run_r2 with "pdc" is a lighter alternative.', {
+      type: 'object', properties: {
+        path: { type: 'string', description: 'Relative path to the binary' },
+        output_dir: { type: 'string', description: 'Output directory' },
+        function_name: { type: 'string', description: 'Optional specific function' }
+      }, required: ['path']
+    }, rebuild.ghidra_decompile, false);
+
+    this.register('capa_analyze', 'Run Mandiant capa to detect a binary\'s capabilities and map them to MITRE ATT&CK. Requires capa (install_re_tool).', {
+      type: 'object', properties: { path: { type: 'string', description: 'Relative path to the executable' } }, required: ['path']
+    }, rebuild.capa_analyze, false);
+
+    this.register('floss_strings', 'Run Mandiant FLOSS to extract obfuscated, stack, and encoded strings that normal strings extraction misses. Requires FLOSS (install_re_tool).', {
+      type: 'object', properties: { path: { type: 'string', description: 'Relative path to the executable' } }, required: ['path']
+    }, rebuild.floss_strings, false);
+
+    this.register('detect_packer', 'Detect the packer, compiler, protector, or installer used to build a binary (Detect It Easy). Requires diec (install_re_tool).', {
+      type: 'object', properties: { path: { type: 'string', description: 'Relative path to the binary' } }, required: ['path']
+    }, rebuild.detect_packer, false);
+
+    this.register('upx_unpack', 'Unpack a UPX-packed executable back to its original form. Requires upx (install_re_tool).', {
+      type: 'object', properties: {
+        path: { type: 'string', description: 'Relative path to the packed binary' },
+        output_path: { type: 'string', description: 'Output path for the unpacked file' }
+      }, required: ['path']
+    }, rebuild.upx_unpack, true);
+
+    this.register('frida_ps', 'List processes visible to Frida for dynamic instrumentation. Requires Frida (install_re_tool).', {
+      type: 'object', properties: {}
+    }, rebuild.frida_ps, false);
+
+    this.register('frida_trace', 'Attach Frida and trace function/API calls of a running process (or spawn a binary). Captures live behaviour. Requires Frida (install_re_tool).', {
+      type: 'object', properties: {
+        target: { type: 'string', description: 'Process name/PID, or binary path when spawn is true' },
+        functions: { type: 'string', description: 'Comma-separated function patterns to trace (default all)' },
+        spawn: { type: 'boolean', description: 'Spawn the target instead of attaching' }
+      }, required: ['target']
+    }, rebuild.frida_trace, true);
 
     // 9. Developer Workflow Tools
     this.register('run_tests', 'Detect and run the project test suite (jest, vitest, pytest, phpunit, go test, or npm test). Returns pass/fail and output. Use after making changes to verify nothing broke.', {

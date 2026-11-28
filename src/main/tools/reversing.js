@@ -30,6 +30,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { exec, spawnSync } = require('child_process');
 const workspaceManager = require('../workspace');
+const jobsManager = require('../jobs');
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -52,21 +53,12 @@ function readBinary(relPath, maxBytes = 50 * 1024 * 1024) {
   return { buf, size: stat.size, path: abs };
 }
 
-// Async, non-blocking: never freezes the main process, always times out,
-// and caps output buffer so a chatty tool can't exhaust memory.
-function tryExec(cmd, timeoutMs = 10000) {
-  return new Promise((resolve) => {
-    exec(cmd, {
-      timeout: timeoutMs,
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-      windowsHide: true,
-      killSignal: 'SIGKILL'
-    }, (e, stdout, stderr) => {
-      if (e) resolve({ ok: false, out: stdout || '', err: stderr || e.message });
-      else resolve({ ok: true, out: stdout || '' });
-    });
-  });
+// Runs an external tool (strings, ndisasm, yara, …) as a TRACKED job so it
+// shows in the Jobs list with live output + cancel, never freezes the main
+// process, times out, and caps output memory.
+async function tryExec(cmd, timeoutMs = 10000) {
+  const r = await jobsManager.runTracked({ command: cmd, label: cmd, cwd: workspaceManager.getWorkspace(), timeout: timeoutMs });
+  return r.ok ? { ok: true, out: r.stdout } : { ok: false, out: r.stdout, err: r.stderr };
 }
 
 function isPrintable(byte) {

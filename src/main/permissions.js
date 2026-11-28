@@ -37,7 +37,45 @@ class PermissionsManager extends EventEmitter {
       'vault_list',
       'codebase_map',
       'list_ui_templates',
-      'docker_ps'
+      'docker_ps',
+      'pe_imports',
+      'elf_symbols',
+      'macho_info',
+      'wasm_info',
+      'find_crypto',
+      'fuzzy_hash',
+      're_triage',
+      // Reverse-engineering analysis & decompilation — auto-approved so RE
+      // work flows without constant prompts. (Tools that overwrite existing
+      // files — patch_binary, smali_patch — stay gated.)
+      'strings_extract',
+      'hex_dump',
+      'file_identify',
+      'entropy_analysis',
+      'hash_file',
+      'pe_info',
+      'elf_info',
+      'find_pattern',
+      'xor_bruteforce',
+      'decode_payload',
+      'checksec_binary',
+      'disassemble_bytes',
+      'extract_urls',
+      'compare_files',
+      'yara_scan',
+      'apk_info',
+      'apk_decode',
+      'jadx_decompile',
+      'jar_extract',
+      'dotnet_decompile',
+      'unminify_js',
+      'extract_section',
+      'run_r2',
+      'ghidra_decompile',
+      'capa_analyze',
+      'floss_strings',
+      'detect_packer',
+      'frida_ps'
     ]);
   }
 

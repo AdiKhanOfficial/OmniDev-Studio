@@ -385,13 +385,38 @@ function renderProjectDropdown() {
 
 function renderRecentWorkspaces() {
   recentWorkspacesScroll.innerHTML = '';
+  if (!state.projects.length) {
+    recentWorkspacesScroll.innerHTML = '<div class="empty-placeholder">No workspaces yet.</div>';
+    return;
+  }
   state.projects.forEach(p => {
     const card = document.createElement('div');
     card.className = 'recent-card';
     card.innerHTML = `
-      <strong>${escapeHtml(p.name)}</strong>
-      <span>${escapeHtml(p.path)}</span>
+      <div class="recent-meta">
+        <strong>${escapeHtml(p.name)}</strong>
+        <span>${escapeHtml(p.path)}</span>
+      </div>
+      <button class="recent-del" title="Remove from list">
+        <svg viewBox="0 0 16 16" width="14" height="14"><path d="M6.5 1.5h3a1 1 0 0 1 1 1V3h3v1.5h-1V13a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 4.5 13V4.5h-1V3h3v-.5a1 1 0 0 1 1-1zm-.5 3V13h4V4.5H6zm1.5 1.5h1v5h-1V6z" fill="currentColor"/></svg>
+      </button>
     `;
+    const delBtn = card.querySelector('.recent-del');
+    delBtn.onclick = async (ev) => {
+      ev.stopPropagation();
+      if (!window.confirm(`Remove "${p.name}" from the workspace list?\n\n(The project files on disk are NOT deleted.)`)) return;
+      try {
+        const res = await ipcRenderer.invoke('delete-project', p.id);
+        state.projects = state.projects.filter(x => x.id !== p.id);
+        state.activeProject = res.activeProject || null;
+        renderRecentWorkspaces();
+        renderProjectDropdown();
+        updateProjectUI();
+        if (!state.activeProject) { explorerFileTree.replaceChildren(); showScreen('screen-welcome'); }
+        else loadFileTree();
+        showToast(`Removed workspace: ${p.name}`);
+      } catch (e) { showToast(e.message); }
+    };
     card.onclick = async () => {
       const res = await ipcRenderer.invoke('set-active-project', p.id);
       state.activeProject = res.activeProject;
@@ -1639,6 +1664,40 @@ async function refreshSkillsPane() {
   }
   list.innerHTML = plugins.map(renderSkillCard).join('');
   wireSkillCards(plugins);
+  refreshClientSkills();
+}
+
+// ---- Agent (client) skills: Claude / Codex / Antigravity ----
+let currentSkillClient = 'claude';
+async function refreshClientSkills() {
+  const box = document.getElementById('client-skills-list');
+  if (!box) return;
+  box.innerHTML = '<div class="empty-placeholder-sm">Loading…</div>';
+  let res;
+  try { res = await ipcRenderer.invoke('list-client-skills', currentSkillClient); } catch (e) { box.innerHTML = `<div class="empty-placeholder-sm">${escapeHtml(e.message)}</div>`; return; }
+  if (!res.installed) { box.innerHTML = `<div class="empty-placeholder-sm">${escapeHtml(res.label || currentSkillClient)} skills folder not found.</div>`; return; }
+  if (!res.skills.length) { box.innerHTML = '<div class="empty-placeholder-sm">No skills installed for this client.</div>'; return; }
+  const enabledCount = res.skills.filter(s => s.enabled).length;
+  box.innerHTML = `<div class="cs-count">${enabledCount}/${res.skills.length} enabled</div>` + res.skills.map(s => `
+    <div class="skill-card ${s.enabled ? '' : 'disabled'}">
+      <div class="skill-card-top">
+        <span class="skill-name">${escapeHtml(s.name)}</span>
+        <span class="skill-actions" style="margin-left:auto;margin-top:0;">
+          <span class="toggle-switch ${s.enabled ? 'on' : ''}" data-cs="${escapeHtml(s.folder)}" title="Enable / disable"></span>
+        </span>
+      </div>
+      ${s.description ? `<div class="skill-desc">${escapeHtml(s.description)}</div>` : ''}
+    </div>`).join('');
+  box.querySelectorAll('[data-cs]').forEach(t => {
+    t.onclick = async () => {
+      const enable = !t.classList.contains('on');
+      try {
+        await ipcRenderer.invoke('toggle-client-skill', { client: currentSkillClient, folder: t.dataset.cs, enabled: enable });
+        refreshClientSkills();
+        showToast(`Skill ${enable ? 'enabled' : 'disabled'} for ${currentSkillClient}.`);
+      } catch (e) { showToast(e.message); }
+    };
+  });
 }
 
 function renderSkillCard(p) {
@@ -1880,6 +1939,16 @@ function setupV2Features() {
 
   // Skills pane buttons
   document.getElementById('btn-new-skill')?.addEventListener('click', openNewSkillModal);
+
+  // Agent-skill client tabs
+  document.querySelectorAll('#client-skill-tabs .cs-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('#client-skill-tabs .cs-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      currentSkillClient = tab.dataset.client;
+      refreshClientSkills();
+    });
+  });
   document.getElementById('btn-open-skills-dir')?.addEventListener('click', () => ipcRenderer.invoke('open-plugins-dir'));
   document.getElementById('btn-reload-skills')?.addEventListener('click', async () => {
     await ipcRenderer.invoke('reload-plugins'); refreshSkillsPane(); showToast('Skills reloaded.');
