@@ -39,7 +39,7 @@
   "devDependencies": {
     "electron": "^45.3.4",
     "electron-builder": "26.8.1",
-    "omni-obfuscator": "^1.1.0"
+    "omni-obfuscator": "^2.0.0"
   },
   "build": {
     "appId": "com.omnidev.studio",

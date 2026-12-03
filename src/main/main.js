@@ -3,6 +3,22 @@ const path = require('path');
 const fs = require('fs');
 
 app.setName('OmniDev Studio');
+
+// Only the primary instance may initialize the workspace, MCP server and tray.
+if (!app.requestSingleInstanceLock()) {
+  app.exit(0);
+} else {
+  app.on('second-instance', () => {
+    app.whenReady().then(() => {
+      if (isQuitting) return;
+      if (!mainWindow || mainWindow.isDestroyed()) createWindow();
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    });
+  });
+}
+
 if (app.isPackaged) {
   const dataDirectory = app.getPath('userData');
   fs.mkdirSync(dataDirectory, { recursive: true });
