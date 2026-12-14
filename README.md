@@ -123,7 +123,8 @@ When connecting to a new workspace, if environment context or developer notes ar
   - **Strict Manual:** Every single action requires user confirmation.
 
 ### 8. 🧬 Reverse Engineering & Binary Analysis
-- Dedicated **Reverse Engineering pane** listing the external RE tools (radare2, Ghidra, YARA, jadx, APKTool, Frida, capa, FLOSS, UPX, Detect It Easy, ilspycmd, objdump, adb, prettier) with live **installed / not-installed** status and **one-click, on-demand install** via winget / scoop / pip / npm / dotnet — progress streams into the Jobs pane. The list is scanned once and cached; **Refresh** re-checks.
+- **Private, self-contained tool environment (no admin).** One click on **Set up OmniDev environment** provisions a user-scope, isolated toolchain under `%LOCALAPPDATA%\OmniDev\env` (a private Scoop) — no administrator rights, no system pollution. All RE tools install there and are detected reliably; the MCP RE tools use the same detection, so anything you install is immediately usable by the connected AI. Setup is idempotent (re-runs skip what's already present and finish in seconds) and streams live `STEP` progress into the Jobs pane.
+- Dedicated **Reverse Engineering pane** listing the external RE tools (radare2, Ghidra, YARA, jadx, APKTool, Frida, capa, FLOSS, UPX, Detect It Easy, ilspycmd, objdump, adb, prettier) with live **installed / not-installed** status and **one-click, on-demand install**. Installs route through the private environment when it's set up, falling back to winget / pip / npm / dotnet otherwise — Java-dependent tools (Ghidra, APKTool, jadx) pull a Temurin JDK automatically. The list is scanned once and cached; **Refresh** re-checks, and each install re-verifies the tool against a real file on disk.
 - Self-contained parsers (PE / ELF / Mach-O / WASM, entropy, imphash, crypto constants, and the `re_triage` one-shot report) need no external tools; power tools wrap radare2, Ghidra, capa, FLOSS and Frida, plus APK / JAR / .NET rebuild, repack and binary patching.
 - Ships an **OmniDev Reverse Engineering agent skill** you can install into Claude / Codex / Antigravity so the connected AI knows to drive these tools.
 
@@ -233,7 +234,7 @@ Each skill can be **enabled/disabled** and **configured** from the Skills pane; 
 ## 🖥️ Interface (v2)
 
 - **Skills & Plugins pane** — custom plugin cards with enable/disable toggles, per-skill config, a "New skill" generator, the plugins folder shortcut, and per-agent (Claude / Codex / Antigravity) skill toggles.
-- **Reverse Engineering pane** — one-click, on-demand setup for external RE tools (radare2, Ghidra, YARA, jadx, Frida, capa, …) with live install status; scans once and caches, with a Refresh to re-check and inline install progress that re-verifies the tool afterward.
+- **Reverse Engineering pane** — one-click **Set up OmniDev environment** button that provisions a private, no-admin, user-scope toolchain (`%LOCALAPPDATA%\OmniDev\env`), then one-click, on-demand install for external RE tools (radare2, Ghidra, YARA, jadx, Frida, capa, …) with live install status; scans once and caches, with a Refresh to re-check and inline install progress that re-verifies the tool afterward.
 - **OmniDev Skills (Settings → Custom Skills & Plugins)** — install a bundled skill (e.g. reverse engineering) into a connected agent's skills folder; applies after the agent reconnects.
 - **Tools & Permissions pane** — searchable catalog of every registered tool with a per-tool **permission matrix** (Default / Auto / Ask / Deny) that overrides the global mode.
 - **Audit History pane** — a persistent, timestamped log of every tool call (success/failure + duration), written to `.omnidev/audit.log`.
