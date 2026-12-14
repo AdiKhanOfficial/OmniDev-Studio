@@ -59,8 +59,22 @@ function candidateDirs() {
     path.join(LA, 'Microsoft', 'WinGet', 'Links'),  // winget CLI shims
     path.join(AD, 'npm'),                            // npm -g
     path.join(home, '.dotnet', 'tools'),             // dotnet global tools
-    path.join(home, 'scoop', 'shims')                // scoop
+    path.join(home, 'scoop', 'shims')                // scoop (user default)
   );
+
+  // OmniDev's own private environment (scoop installed into our folder).
+  const omniEnv = path.join(LA, 'OmniDev', 'env');
+  dirs.push(path.join(omniEnv, 'shims'));
+  try {
+    const apps = path.join(omniEnv, 'apps');
+    for (const app of fs.readdirSync(apps)) {
+      dirs.push(
+        path.join(apps, app, 'current'),
+        path.join(apps, app, 'current', 'bin'),
+        path.join(apps, app, 'current', 'Scripts')  // e.g. the env Python's pip scripts
+      );
+    }
+  } catch { /* ignore */ }
 
   // Python user + program Scripts dirs (pip console scripts: capa, floss, frida)
   for (const base of [path.join(AD, 'Python'), path.join(LA, 'Programs', 'Python'), 'C:\\Python', PF]) {

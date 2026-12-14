@@ -1738,10 +1738,40 @@ async function refreshRePane(forceScan = false) {
   renderReTools(reToolsCache);
 }
 
+function renderReEnvBar(env) {
+  const bar = document.getElementById('re-env-bar');
+  if (!bar) return;
+  if (env && env.installed) {
+    bar.className = 're-env-bar ready';
+    bar.innerHTML = `<span class="re-env-dot"></span><span>OmniDev environment ready — tools install here, isolated & without admin.</span>`;
+  } else {
+    bar.className = 're-env-bar';
+    bar.innerHTML = `
+      <div class="re-env-text"><strong>Set up the OmniDev environment</strong><span>A private, user-scope tool folder (no admin, isolated). Recommended — fixes installs that need admin.</span></div>
+      <button class="btn btn-xs btn-primary" id="re-env-setup-btn">Set up</button>`;
+    bar.querySelector('#re-env-setup-btn')?.addEventListener('click', setupReEnv);
+  }
+}
+
+async function setupReEnv() {
+  const bar = document.getElementById('re-env-bar');
+  if (bar) { bar.className = 're-env-bar'; bar.innerHTML = '<span class="re-installing-note"><span class="re-spin"></span>Setting up the OmniDev environment… (progress in Jobs pane)</span>'; }
+  showToast('Setting up OmniDev environment — progress in the Jobs pane.');
+  try {
+    const res = await ipcRenderer.invoke('re-env-setup');
+    showToast(res.ok ? 'OmniDev environment ready ✓' : 'Environment setup did not complete — see the Jobs pane.');
+  } catch (e) {
+    showToast(`Environment setup failed: ${e.message}`);
+  }
+  await refreshRePane(true);   // re-scan: tools now route through the env
+}
+
 function renderReTools(data) {
   const list = document.getElementById('re-tools-list');
   const pmBox = document.getElementById('re-pm-status');
   if (!list) return;
+
+  renderReEnvBar(data.env);
 
   if (pmBox) {
     const pm = data.packageManagers || {};

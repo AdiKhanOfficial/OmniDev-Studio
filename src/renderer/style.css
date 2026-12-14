@@ -2345,6 +2345,13 @@ button.tree-row:not(:hover):not(.selected) { background: transparent; }
 
 /* ---- Reverse Engineering pane ---- */
 .re-intro { font-size: 11px; color: var(--text-muted); padding: 0 2px 8px; line-height: 1.5; }
+.re-env-bar { display: flex; align-items: center; gap: 10px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; margin-bottom: 9px; }
+.re-env-bar.ready { border-color: color-mix(in srgb, var(--green) 45%, var(--border)); color: var(--text-main); font-size: 11px; }
+.re-env-text { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.re-env-text strong { font-size: 12px; color: var(--text-bright); }
+.re-env-text span { font-size: 10.5px; color: var(--text-muted); line-height: 1.4; }
+.re-env-bar .btn { flex: none; }
+.re-env-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; box-shadow: 0 0 6px color-mix(in srgb, var(--green) 60%, transparent); }
 .re-pm-status { font-size: 10.5px; color: var(--text-muted); padding: 0 2px 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .re-pm-chip { background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--green); border-radius: 10px; padding: 1px 7px; font-size: 10px; }
 .re-pm-warn { color: var(--amber); }

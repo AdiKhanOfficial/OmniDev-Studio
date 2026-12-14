@@ -21,9 +21,29 @@ const os = require('os');
 const { spawnSync } = require('child_process');
 const jobsManager = require('./jobs');
 const locator = require('./tool-locator');
+const reEnv = require('./re-env');
 const { freshWindowsPath } = locator;
 
 const IS_WIN = process.platform === 'win32';
+
+// How each tool installs INTO OmniDev's private Scoop environment (preferred
+// when the env is set up: no admin, isolated, reliably detected). <SHIMS> is
+// replaced with the env's shims folder at run time. Tools missing here fall
+// back to the system installers in their catalog entry.
+const ENV_INSTALL = {
+  radare2: 'scoop install radare2',
+  yara: 'scoop install yara',
+  upx: 'scoop install upx',
+  die: 'scoop install detect-it-easy',
+  jadx: 'scoop install jadx',
+  apktool: 'scoop install apktool',
+  ghidra: 'scoop install ghidra',
+  adb: 'scoop install adb',
+  ilspycmd: 'scoop install dotnet-sdk; dotnet tool install --tool-path "<SHIMS>" ilspycmd',
+  frida: 'scoop install python; python -m pip install frida-tools',
+  capa: 'scoop install python; python -m pip install flare-capa',
+  floss: 'scoop install python; python -m pip install flare-floss'
+};
 
 // Resolve a tool anywhere it is commonly installed — PATH plus the known
 // shim/script folders (winget Links, npm -g, pip Scripts, dotnet tools, scoop).
@@ -256,9 +276,10 @@ function pickInstaller(tool, pm) {
   return null;
 }
 
-function toolStatus(tool, pm, freshPath, extraDirs) {
+function toolStatus(tool, pm, freshPath, extraDirs, envReady) {
   const location = locator.locate(tool.check, { freshPath, extraDirs });
   const chosen = pickInstaller(tool, pm);
+  const envCapable = envReady && !!ENV_INSTALL[tool.id];
   return {
     id: tool.id,
     label: tool.label,
@@ -268,8 +289,9 @@ function toolStatus(tool, pm, freshPath, extraDirs) {
     essential: !!tool.essential,
     installed: !!location,
     location: location || null,
-    canAutoInstall: !!chosen,
-    installMethod: chosen ? chosen.method : null,
+    canAutoInstall: envCapable || !!chosen,
+    installMethod: envCapable ? 'OmniDev env' : (chosen ? chosen.method : null),
+    viaEnv: envCapable,
     manual: tool.manual || null,
     installers: tool.installers || {}
   };
@@ -279,18 +301,20 @@ function listTools() {
   const fp = freshWindowsPath();
   const pyDirs = pythonScriptsDirs();
   const pm = packageManagers();
+  const env = reEnv.status();
   return {
     platform: process.platform,
     packageManagers: pm,
+    env,
     categories: CATEGORIES,
-    tools: RE_TOOLS.map(t => toolStatus(t, pm, fp, pyDirs))
+    tools: RE_TOOLS.map(t => toolStatus(t, pm, fp, pyDirs, env.installed))
   };
 }
 
 // Full, current status for a single tool (used to update one card after an
 // install without re-scanning the whole catalog).
 function statusOf(id) {
-  return toolStatus(byId(id), packageManagers(), freshWindowsPath(), pythonScriptsDirs());
+  return toolStatus(byId(id), packageManagers(), freshWindowsPath(), pythonScriptsDirs(), reEnv.isInstalled());
 }
 
 function checkTool(id) {
@@ -299,21 +323,48 @@ function checkTool(id) {
   return { id, installed: !!location, location: location || null };
 }
 
+// Verify a tool after an install by scanning PATH + all known install folders
+// (winget Links, npm/dotnet/scoop, the OmniDev env shims, and the real Python
+// scripts dirs) — the binary is usually somewhere not yet on this PATH.
+function verifyInstalled(tool) {
+  return locator.locate(tool.check, { freshPath: freshWindowsPath(), extraDirs: pythonScriptsDirs() });
+}
+
 // Actually run the install (as a tracked job). Resolves with the outcome.
 async function installTool(id) {
   const tool = byId(id);
 
-  const existing = findTool(tool.check);
+  const existing = verifyInstalled(tool);
   if (existing) return { ok: true, id, alreadyInstalled: true, location: existing };
+
+  // Prefer OmniDev's private environment when it is set up: no admin,
+  // isolated, and reliably detected.
+  const envCmd = ENV_INSTALL[id];
+  if (reEnv.isInstalled() && envCmd) {
+    const cmd = envCmd.replace(/<SHIMS>/g, reEnv.shimsDir());
+    const r = await reEnv.runInEnv(cmd, `Install ${tool.label}`);
+    const location = verifyInstalled(tool);
+    const installed = !!location;
+    const pendingPath = !installed && r.ok;
+    return {
+      ok: installed || pendingPath, id, method: 'OmniDev env', command: cmd,
+      installed, pendingPath, location: location || null,
+      jobFailed: !r.ok, timedOut: r.timedOut,
+      output: [r.stdout, r.stderr].filter(Boolean).join('\n').slice(-4000),
+      hint: installed ? undefined
+        : pendingPath ? 'Installed into the OmniDev environment — restart OmniDev to detect it.'
+        : (tool.manual || 'The install did not complete. See the Jobs pane output.')
+    };
+  }
 
   const pm = packageManagers();
   const chosen = pickInstaller(tool, pm);
   if (!chosen) {
     return {
       ok: false, id, needsManual: true,
-      manual: tool.manual || 'No supported package manager found on this machine.',
+      manual: tool.manual || 'No installer available. Set up the OmniDev environment, or install it manually.',
       url: tool.url || null,
-      error: `No supported package manager (${PM_ORDER.join(', ')}) available to auto-install ${tool.label}.`
+      error: `No installer available for ${tool.label}. Set up the OmniDev environment or install manually.`
     };
   }
 
@@ -323,12 +374,8 @@ async function installTool(id) {
     timeout: 15 * 60 * 1000
   });
 
-  // Verify by scanning PATH *and* the known install folders (winget Links,
-  // npm/dotnet/scoop) plus the real Python's scripts dirs — the installer
-  // usually drops the binary somewhere not yet on this process's PATH.
-  const location = locator.locate(tool.check, { freshPath: freshWindowsPath(), extraDirs: pythonScriptsDirs() });
+  const location = verifyInstalled(tool);
   const installed = !!location;
-  // The install command itself succeeded but the binary isn't detectable yet.
   const pendingPath = !installed && r.ok;
   return {
     ok: installed || pendingPath,
@@ -347,4 +394,12 @@ async function installTool(id) {
   };
 }
 
-module.exports = { listTools, statusOf, checkTool, installTool, findTool, RE_TOOLS, CATEGORIES };
+// Set up the private environment (install Scoop into OmniDev's folder).
+async function setupEnv() { return reEnv.bootstrap(); }
+function envStatus() { return reEnv.status(); }
+
+module.exports = {
+  listTools, statusOf, checkTool, installTool, findTool,
+  setupEnv, envStatus,
+  RE_TOOLS, CATEGORIES
+};
