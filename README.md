@@ -122,6 +122,11 @@ When connecting to a new workspace, if environment context or developer notes ar
   - **Full Autonomous:** Zero-friction automated development.
   - **Strict Manual:** Every single action requires user confirmation.
 
+### 8. 🧬 Reverse Engineering & Binary Analysis
+- Dedicated **Reverse Engineering pane** listing the external RE tools (radare2, Ghidra, YARA, jadx, APKTool, Frida, capa, FLOSS, UPX, Detect It Easy, ilspycmd, objdump, adb, prettier) with live **installed / not-installed** status and **one-click, on-demand install** via winget / scoop / pip / npm / dotnet — progress streams into the Jobs pane. The list is scanned once and cached; **Refresh** re-checks.
+- Self-contained parsers (PE / ELF / Mach-O / WASM, entropy, imphash, crypto constants, and the `re_triage` one-shot report) need no external tools; power tools wrap radare2, Ghidra, capa, FLOSS and Frida, plus APK / JAR / .NET rebuild, repack and binary patching.
+- Ships an **OmniDev Reverse Engineering agent skill** you can install into Claude / Codex / Antigravity so the connected AI knows to drive these tools.
+
 ---
 
 ## 🚀 Getting Started
@@ -227,7 +232,9 @@ Each skill can be **enabled/disabled** and **configured** from the Skills pane; 
 
 ## 🖥️ Interface (v2)
 
-- **Skills & Plugins pane** — cards with enable/disable toggles, per-skill config, a "New skill" generator, and the plugins folder shortcut.
+- **Skills & Plugins pane** — custom plugin cards with enable/disable toggles, per-skill config, a "New skill" generator, the plugins folder shortcut, and per-agent (Claude / Codex / Antigravity) skill toggles.
+- **Reverse Engineering pane** — one-click, on-demand setup for external RE tools (radare2, Ghidra, YARA, jadx, Frida, capa, …) with live install status; scans once and caches, with a Refresh to re-check and inline install progress that re-verifies the tool afterward.
+- **OmniDev Skills (Settings → Custom Skills & Plugins)** — install a bundled skill (e.g. reverse engineering) into a connected agent's skills folder; applies after the agent reconnects.
 - **Tools & Permissions pane** — searchable catalog of every registered tool with a per-tool **permission matrix** (Default / Auto / Ask / Deny) that overrides the global mode.
 - **Audit History pane** — a persistent, timestamped log of every tool call (success/failure + duration), written to `.omnidev/audit.log`.
 - **Diff-preview approvals** — file writes/edits show an inline red/green diff in the approval strip before you approve.
