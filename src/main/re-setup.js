@@ -21,15 +21,38 @@ const jobsManager = require('./jobs');
 const IS_WIN = process.platform === 'win32';
 
 // Resolve a binary on PATH. Returns its full path, or null.
-function findTool(names) {
+// extraPath (optional) is appended to PATH for this lookup — used right after
+// an install so a freshly added directory is seen without restarting the app.
+function findTool(names, extraPath) {
+  let env;
+  if (extraPath) {
+    const base = process.env.PATH || process.env.Path || '';
+    const merged = base ? `${base};${extraPath}` : extraPath;
+    env = { ...process.env, PATH: merged, Path: merged };
+  }
   for (const name of (Array.isArray(names) ? names : [names])) {
     try {
       const r = spawnSync(IS_WIN ? 'where.exe' : 'which', [name], {
-        encoding: 'utf8', timeout: 8000, windowsHide: true
+        encoding: 'utf8', timeout: 8000, windowsHide: true, ...(env ? { env } : {})
       });
       if (r.status === 0 && r.stdout.trim()) return r.stdout.trim().split('\n')[0].trim();
     } catch { /* ignore */ }
   }
+  return null;
+}
+
+// Read the persisted (Machine + User) PATH on Windows. A winget/scoop install
+// updates that, but the running process keeps its old PATH until restart — so
+// we read the fresh value to detect a just-installed tool immediately.
+function freshWindowsPath() {
+  if (!IS_WIN) return null;
+  try {
+    const r = spawnSync('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-Command',
+      "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"
+    ], { encoding: 'utf8', timeout: 10000, windowsHide: true });
+    if (r.status === 0 && r.stdout.trim()) return r.stdout.trim();
+  } catch { /* ignore */ }
   return null;
 }
 
@@ -249,18 +272,39 @@ async function installTool(id) {
     timeout: 15 * 60 * 1000
   });
 
-  const location = findTool(tool.check);
+  // Verify. The installer often extends PATH only for new processes, so also
+  // look with the freshly persisted PATH, and fold it into this process so
+  // later re-scans see the tool too.
+  let location = findTool(tool.check);
+  if (!location) {
+    const fresh = freshWindowsPath();
+    if (fresh) {
+      location = findTool(tool.check, fresh);
+      if (location) {
+        const base = process.env.PATH || '';
+        process.env.PATH = base ? `${base};${fresh}` : fresh;
+        process.env.Path = process.env.PATH;
+      }
+    }
+  }
+
+  const installed = !!location;
+  // The install command itself succeeded but the binary isn't detectable yet.
+  const pendingPath = !installed && r.ok;
   return {
-    ok: !!location,                // success = detectable afterward
+    ok: installed || pendingPath,
     id,
     method: chosen.method,
     command: chosen.cmd,
-    installed: !!location,
+    installed,
+    pendingPath,
     location: location || null,
     jobFailed: !r.ok,
     timedOut: r.timedOut,
     output: [r.stdout, r.stderr].filter(Boolean).join('\n').slice(-4000),
-    hint: !location ? (tool.manual || `Open a terminal and run: ${chosen.cmd}`) : undefined
+    hint: installed ? undefined
+      : pendingPath ? 'Installed, but not yet on PATH — restart OmniDev (or your terminal) so it is detected.'
+      : (tool.manual || `The installer did not complete. Try manually: ${chosen.cmd}`)
   };
 }
 

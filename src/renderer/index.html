@@ -270,13 +270,6 @@
             </div>
 
             <div class="skills-subhdr" style="margin-top:14px;">
-              OMNIDEV SKILLS <span class="skills-sub-note">install into an agent</span>
-            </div>
-            <div id="bundled-skills-list">
-              <div class="empty-placeholder-sm">Loading…</div>
-            </div>
-
-            <div class="skills-subhdr" style="margin-top:14px;">
               AGENT SKILLS <span class="skills-sub-note">toggle off to save tokens</span>
             </div>
             <div class="skills-reconnect-note">Changes apply after the agent reconnects / restarts.</div>
@@ -769,6 +762,14 @@
             </section>
             <section id="settings-plugins" class="settings-page" hidden>
               <h2>Custom Skills &amp; Plugins</h2>
+
+              <h3>OmniDev Skills</h3>
+              <p class="form-hint">Skills that ship with OmniDev. Install one into a connected agent so it learns to use OmniDev's MCP tools. Changes apply after the agent reconnects / restarts.</p>
+              <div id="bundled-skills-list" class="bundled-skills-settings">
+                <div class="empty-placeholder-sm">Loading…</div>
+              </div>
+
+              <h3 style="margin-top:22px;">Custom Plugins</h3>
               <p class="form-hint">JavaScript plugins extend OmniDev with MCP tools and reload when their files change.</p>
               <div id="plugins-list" class="plugins-list"></div>
               <div class="plugin-actions"><button class="btn btn-sm btn-secondary" id="btn-open-plugins-dir">Open plugins folder</button><button class="btn btn-sm btn-outline" id="btn-reload-plugins">Reload plugins</button></div>

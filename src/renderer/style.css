@@ -2362,3 +2362,11 @@ button.tree-row:not(:hover):not(.selected) { background: transparent; }
 .re-tool-action .btn { flex: none; }
 .re-loc { font-size: 10px; color: var(--text-muted); font-family: var(--font-code); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .re-tool-manual { font-size: 10px; color: var(--text-muted); margin-top: 6px; line-height: 1.45; opacity: .85; }
+.re-tool-card.re-installing { border-color: var(--brand-accent); }
+.re-installing-note { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--brand-accent); }
+.re-spin { width: 10px; height: 10px; border: 2px solid color-mix(in srgb, var(--brand-accent) 35%, transparent); border-top-color: var(--brand-accent); border-radius: 50%; display: inline-block; animation: re-spin 0.7s linear infinite; }
+@keyframes re-spin { to { transform: rotate(360deg); } }
+
+/* OmniDev skills block inside Settings */
+.bundled-skills-settings { margin: 6px 0 4px; }
+.bundled-skills-settings .skill-card { max-width: 520px; }

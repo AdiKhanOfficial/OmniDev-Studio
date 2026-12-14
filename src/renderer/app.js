@@ -1052,7 +1052,10 @@ function setupEventListeners() {
       button.setAttribute('aria-current', active ? 'true' : 'false');
       document.getElementById('settings-' + button.dataset.settingsSection).hidden = !active;
     }
-    if (section === 'plugins') refreshPluginsList().catch(error => showToast(error.message));
+    if (section === 'plugins') {
+      refreshPluginsList().catch(error => showToast(error.message));
+      refreshBundledSkills();
+    }
   };
 
   const openSettings = () => {
@@ -1671,7 +1674,6 @@ async function refreshSkillsPane() {
   }
   list.innerHTML = plugins.map(renderSkillCard).join('');
   wireSkillCards(plugins);
-  refreshBundledSkills();
   refreshClientSkills();
 }
 
@@ -1723,14 +1725,23 @@ async function refreshBundledSkills() {
 }
 
 // ---- Reverse Engineering tools pane ----
-async function refreshRePane() {
+// Scan once and cache. Opening the pane re-uses the cache; the user re-scans
+// explicitly with the Refresh button (or after an install).
+let reToolsCache = null;
+async function refreshRePane(forceScan = false) {
+  const list = document.getElementById('re-tools-list');
+  if (!list) return;
+  if (!forceScan && reToolsCache) { renderReTools(reToolsCache); return; }
+  list.innerHTML = '<div class="empty-placeholder">Scanning installed tools…</div>';
+  try { reToolsCache = await ipcRenderer.invoke('list-re-tools'); }
+  catch (e) { list.innerHTML = `<div class="empty-placeholder">${escapeHtml(e.message)}</div>`; return; }
+  renderReTools(reToolsCache);
+}
+
+function renderReTools(data) {
   const list = document.getElementById('re-tools-list');
   const pmBox = document.getElementById('re-pm-status');
   if (!list) return;
-  list.innerHTML = '<div class="empty-placeholder">Scanning installed tools…</div>';
-  let data;
-  try { data = await ipcRenderer.invoke('list-re-tools'); }
-  catch (e) { list.innerHTML = `<div class="empty-placeholder">${escapeHtml(e.message)}</div>`; return; }
 
   if (pmBox) {
     const pm = data.packageManagers || {};
@@ -1783,26 +1794,36 @@ function reToolCard(t) {
 }
 
 async function installReTool(id, btn) {
-  btn.disabled = true;
-  const prev = btn.textContent;
-  btn.textContent = 'Installing…';
+  // Inline loading state on the card itself (survives until the re-scan).
+  const card = btn.closest('.re-tool-card');
+  const actionBox = btn.parentElement;
+  if (card) card.classList.add('re-installing');
+  if (actionBox) actionBox.innerHTML = '<span class="re-installing-note"><span class="re-spin"></span>Installing… (progress in Jobs pane)</span>';
   showToast(`Installing ${id} — watch progress in the Activity / Jobs pane.`);
+
+  let res;
   try {
-    const res = await ipcRenderer.invoke('install-re-tool-ui', id);
-    if (res.ok || res.alreadyInstalled) {
-      showToast(`${id} installed.`);
-    } else if (res.needsManual) {
-      showToast(`${id}: no auto-installer available — opening instructions.`);
-      if (res.url) ipcRenderer.invoke('open-external-url', res.url).catch(() => {});
-    } else {
-      showToast(`${id} install did not complete. ${res.hint || 'See the Jobs pane for output.'}`);
-    }
+    res = await ipcRenderer.invoke('install-re-tool-ui', id);
   } catch (e) {
     showToast(`Install failed: ${e.message}`);
-  } finally {
-    btn.disabled = false; btn.textContent = prev;
-    refreshRePane();
+    await refreshRePane(true);   // re-verify actual state
+    return;
   }
+
+  if (res.installed) {
+    showToast(`${id} installed ✓`);
+  } else if (res.pendingPath) {
+    showToast(`${id} installed — restart OmniDev if it still shows "Not installed".`);
+  } else if (res.needsManual) {
+    showToast(`${id}: no auto-installer here — opening instructions.`);
+    if (res.url) ipcRenderer.invoke('open-external-url', res.url).catch(() => {});
+  } else {
+    showToast(`${id} did not install. ${res.hint || 'See the Jobs pane output.'}`);
+  }
+
+  // Re-scan once (forced) so the card reflects the verified, current state and
+  // the cache stays in sync — no scan happens on ordinary pane switches.
+  await refreshRePane(true);
 }
 
 // ---- Agent (client) skills: Claude / Codex / Antigravity ----
@@ -2077,8 +2098,8 @@ function setupV2Features() {
     });
   });
 
-  // RE tools pane
-  document.getElementById('btn-re-refresh')?.addEventListener('click', refreshRePane);
+  // RE tools pane — Refresh forces a re-scan; opening the pane uses the cache
+  document.getElementById('btn-re-refresh')?.addEventListener('click', () => refreshRePane(true));
 
   // Skills pane buttons
   document.getElementById('btn-new-skill')?.addEventListener('click', openNewSkillModal);
