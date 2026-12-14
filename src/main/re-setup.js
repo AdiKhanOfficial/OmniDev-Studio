@@ -15,6 +15,10 @@
 
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const { spawnSync } = require('child_process');
 const jobsManager = require('./jobs');
 const locator = require('./tool-locator');
 const { freshWindowsPath } = locator;
@@ -27,6 +31,59 @@ const IS_WIN = process.platform === 'win32';
 // tools even after a restart. freshPath (optional) reuses one PATH read.
 function findTool(names, freshPath) {
   return locator.locate(names, freshPath !== undefined ? { freshPath } : {});
+}
+
+// Find a REAL Python interpreter — not the Microsoft Store execution-alias
+// stubs in WindowsApps, which look like python.exe/pip.exe but only open the
+// Store and never install anything. Verified by actually printing a version.
+let _pythonCache; let _pythonAt = 0;
+function findRealPython() {
+  if (_pythonCache !== undefined && Date.now() - _pythonAt < 5000) return _pythonCache;
+  const cands = [];
+  if (IS_WIN) {
+    const LA = process.env.LOCALAPPDATA || '';
+    const PF = process.env.ProgramFiles || '';
+    for (const base of [path.join(LA, 'Programs', 'Python'), 'C:\\', PF]) {
+      try {
+        for (const d of fs.readdirSync(base)) {
+          if (/^Python\d/i.test(d)) cands.push(path.join(base, d, 'python.exe'));
+        }
+      } catch { /* ignore */ }
+    }
+  }
+  cands.push('python3', 'python');
+  _pythonCache = null;
+  for (const c of cands) {
+    if (String(c).toLowerCase().includes('windowsapps')) continue; // Store stub
+    try {
+      const r = spawnSync(c, ['--version'], { encoding: 'utf8', timeout: 8000, windowsHide: true });
+      if (r.status === 0 && /Python \d/.test(`${r.stdout || ''}${r.stderr || ''}`)) { _pythonCache = c; break; }
+    } catch { /* ignore */ }
+  }
+  _pythonAt = Date.now();
+  return _pythonCache;
+}
+
+// Ask the real Python where it puts console scripts (both the main and the
+// per-user "nt_user" locations). pip installs frida-tools/capa/floss there, and
+// for a Microsoft Store Python that folder is deep under LocalCache — not
+// anywhere our static dir list would guess. Cached briefly.
+let _pyDirs; let _pyDirsAt = 0;
+function pythonScriptsDirs() {
+  if (_pyDirs !== undefined && Date.now() - _pyDirsAt < 5000) return _pyDirs;
+  _pyDirs = [];
+  const py = findRealPython();
+  if (py) {
+    try {
+      const code = "import sysconfig\nprint(sysconfig.get_path('scripts'))\ntry:\n print(sysconfig.get_path('scripts','nt_user'))\nexcept Exception:\n pass";
+      const r = spawnSync(py, ['-c', code], { encoding: 'utf8', timeout: 8000, windowsHide: true });
+      if (r.status === 0 && r.stdout) {
+        _pyDirs = r.stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      }
+    } catch { /* ignore */ }
+  }
+  _pyDirsAt = Date.now();
+  return _pyDirs;
 }
 
 // winget is scriptable only with the agreement/silent flags.
@@ -137,8 +194,8 @@ const RE_TOOLS = [
     desc: 'Dynamic instrumentation / live function tracing. Powers frida_ps / frida_trace.',
     check: ['frida', 'frida.exe', 'frida-ps', 'frida-ps.exe'],
     url: 'https://frida.re/',
-    installers: { pip: 'pip install frida-tools', npm: 'npm install -g frida' },
-    manual: 'Install Python, then: pip install frida-tools'
+    installers: { pip: 'pip install frida-tools' },
+    manual: 'Needs Python. Install Python (e.g. winget install Python.Python.3.12), then: pip install frida-tools. (The npm "frida" package is only the Node bindings, not the CLI.)'
   },
   {
     id: 'adb', label: 'ADB (platform-tools)', category: 'Dynamic',
@@ -174,22 +231,33 @@ function packageManagers() {
     winget: !!findTool(['winget', 'winget.exe']),
     scoop: !!findTool(['scoop', 'scoop.cmd', 'scoop.ps1']),
     choco: !!findTool(['choco', 'choco.exe']),
-    pip: !!findTool(['pip', 'pip.exe', 'pip3', 'pip3.exe']),
+    // pip only counts if a REAL Python exists (not the Store alias stubs).
+    pip: !!findRealPython(),
     npm: !!findTool(['npm', 'npm.cmd']),
     dotnet: !!findTool(['dotnet', 'dotnet.exe'])
   };
 }
 
 // Pick the best available installer for a tool, or null if none can run here.
+// pip commands are rewritten to run through the real Python ("py -m pip") so
+// they don't hit the Microsoft Store stub.
 function pickInstaller(tool, pm) {
   for (const m of PM_ORDER) {
-    if (tool.installers && tool.installers[m] && pm[m]) return { method: m, cmd: tool.installers[m] };
+    if (!tool.installers || !tool.installers[m] || !pm[m]) continue;
+    let cmd = tool.installers[m];
+    if (m === 'pip') {
+      const py = findRealPython();
+      if (!py) continue;
+      const pkg = cmd.replace(/^pip\d*\s+install\s+/i, '');
+      cmd = `& "${py}" -m pip install ${pkg}`;
+    }
+    return { method: m, cmd };
   }
   return null;
 }
 
-function toolStatus(tool, pm, freshPath) {
-  const location = findTool(tool.check, freshPath);
+function toolStatus(tool, pm, freshPath, extraDirs) {
+  const location = locator.locate(tool.check, { freshPath, extraDirs });
   const chosen = pickInstaller(tool, pm);
   return {
     id: tool.id,
@@ -209,19 +277,20 @@ function toolStatus(tool, pm, freshPath) {
 
 function listTools() {
   const fp = freshWindowsPath();
+  const pyDirs = pythonScriptsDirs();
   const pm = packageManagers();
   return {
     platform: process.platform,
     packageManagers: pm,
     categories: CATEGORIES,
-    tools: RE_TOOLS.map(t => toolStatus(t, pm, fp))
+    tools: RE_TOOLS.map(t => toolStatus(t, pm, fp, pyDirs))
   };
 }
 
 // Full, current status for a single tool (used to update one card after an
 // install without re-scanning the whole catalog).
 function statusOf(id) {
-  return toolStatus(byId(id), packageManagers(), freshWindowsPath());
+  return toolStatus(byId(id), packageManagers(), freshWindowsPath(), pythonScriptsDirs());
 }
 
 function checkTool(id) {
@@ -255,9 +324,9 @@ async function installTool(id) {
   });
 
   // Verify by scanning PATH *and* the known install folders (winget Links,
-  // npm/pip/dotnet/scoop) — the installer usually drops the binary somewhere
-  // not yet on this process's PATH.
-  const location = findTool(tool.check, freshWindowsPath());
+  // npm/dotnet/scoop) plus the real Python's scripts dirs — the installer
+  // usually drops the binary somewhere not yet on this process's PATH.
+  const location = locator.locate(tool.check, { freshPath: freshWindowsPath(), extraDirs: pythonScriptsDirs() });
   const installed = !!location;
   // The install command itself succeeded but the binary isn't detectable yet.
   const pendingPath = !installed && r.ok;
