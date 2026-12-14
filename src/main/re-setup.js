@@ -15,45 +15,18 @@
 
 'use strict';
 
-const { spawnSync } = require('child_process');
 const jobsManager = require('./jobs');
+const locator = require('./tool-locator');
+const { freshWindowsPath } = locator;
 
 const IS_WIN = process.platform === 'win32';
 
-// Resolve a binary on PATH. Returns its full path, or null.
-// extraPath (optional) is appended to PATH for this lookup — used right after
-// an install so a freshly added directory is seen without restarting the app.
-function findTool(names, extraPath) {
-  let env;
-  if (extraPath) {
-    const base = process.env.PATH || process.env.Path || '';
-    const merged = base ? `${base};${extraPath}` : extraPath;
-    env = { ...process.env, PATH: merged, Path: merged };
-  }
-  for (const name of (Array.isArray(names) ? names : [names])) {
-    try {
-      const r = spawnSync(IS_WIN ? 'where.exe' : 'which', [name], {
-        encoding: 'utf8', timeout: 8000, windowsHide: true, ...(env ? { env } : {})
-      });
-      if (r.status === 0 && r.stdout.trim()) return r.stdout.trim().split('\n')[0].trim();
-    } catch { /* ignore */ }
-  }
-  return null;
-}
-
-// Read the persisted (Machine + User) PATH on Windows. A winget/scoop install
-// updates that, but the running process keeps its old PATH until restart — so
-// we read the fresh value to detect a just-installed tool immediately.
-function freshWindowsPath() {
-  if (!IS_WIN) return null;
-  try {
-    const r = spawnSync('powershell.exe', [
-      '-NoProfile', '-NonInteractive', '-Command',
-      "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"
-    ], { encoding: 'utf8', timeout: 10000, windowsHide: true });
-    if (r.status === 0 && r.stdout.trim()) return r.stdout.trim();
-  } catch { /* ignore */ }
-  return null;
+// Resolve a tool anywhere it is commonly installed — PATH plus the known
+// shim/script folders (winget Links, npm -g, pip Scripts, dotnet tools, scoop).
+// Many of those are NOT on PATH, so a PATH-only check misses freshly installed
+// tools even after a restart. freshPath (optional) reuses one PATH read.
+function findTool(names, freshPath) {
+  return locator.locate(names, freshPath !== undefined ? { freshPath } : {});
 }
 
 // winget is scriptable only with the agreement/silent flags.
@@ -113,9 +86,10 @@ const RE_TOOLS = [
   {
     id: 'ghidra', label: 'Ghidra', category: 'Decompilers',
     desc: 'NSA reverse-engineering suite with a decompiler. Powers ghidra_decompile.',
-    check: ['ghidraRun', 'ghidraRun.bat', 'analyzeHeadless', 'analyzeHeadless.bat'],
+    check: ['ghidraRun', 'ghidraRun.bat', 'ghidra', 'analyzeHeadless', 'analyzeHeadless.bat'],
     url: 'https://ghidra-sre.org/',
-    manual: 'Download Ghidra, extract it, and add its support/ folder to PATH (needs a JDK 17+).'
+    installers: { scoop: 'scoop bucket add extras; scoop bucket add java; scoop install temurin-jdk; scoop install ghidra' },
+    manual: 'Needs a JDK 17+. With Scoop: "scoop bucket add extras; scoop install ghidra". Otherwise download from ghidra-sre.org, extract, and add its support/ folder to PATH.'
   },
   {
     id: 'jadx', label: 'JADX', category: 'Decompilers',
@@ -129,7 +103,8 @@ const RE_TOOLS = [
     desc: 'APK disassembler / rebuilder (Smali). Powers apk_decode / apk_rebuild.',
     check: ['apktool', 'apktool.bat'],
     url: 'https://apktool.org/',
-    installers: { winget: WG('REAndroid.APKTool') }
+    installers: { winget: WG('REAndroid.APKTool'), scoop: 'scoop install apktool' },
+    manual: 'Needs Java. With Scoop: "scoop install apktool". Otherwise download apktool.bat + apktool.jar from apktool.org into a PATH folder.'
   },
   {
     id: 'ilspycmd', label: 'ILSpy (ilspycmd)', category: 'Decompilers',
@@ -213,8 +188,8 @@ function pickInstaller(tool, pm) {
   return null;
 }
 
-function toolStatus(tool, pm) {
-  const location = findTool(tool.check);
+function toolStatus(tool, pm, freshPath) {
+  const location = findTool(tool.check, freshPath);
   const chosen = pickInstaller(tool, pm);
   return {
     id: tool.id,
@@ -233,13 +208,20 @@ function toolStatus(tool, pm) {
 }
 
 function listTools() {
+  const fp = freshWindowsPath();
   const pm = packageManagers();
   return {
     platform: process.platform,
     packageManagers: pm,
     categories: CATEGORIES,
-    tools: RE_TOOLS.map(t => toolStatus(t, pm))
+    tools: RE_TOOLS.map(t => toolStatus(t, pm, fp))
   };
+}
+
+// Full, current status for a single tool (used to update one card after an
+// install without re-scanning the whole catalog).
+function statusOf(id) {
+  return toolStatus(byId(id), packageManagers(), freshWindowsPath());
 }
 
 function checkTool(id) {
@@ -272,22 +254,10 @@ async function installTool(id) {
     timeout: 15 * 60 * 1000
   });
 
-  // Verify. The installer often extends PATH only for new processes, so also
-  // look with the freshly persisted PATH, and fold it into this process so
-  // later re-scans see the tool too.
-  let location = findTool(tool.check);
-  if (!location) {
-    const fresh = freshWindowsPath();
-    if (fresh) {
-      location = findTool(tool.check, fresh);
-      if (location) {
-        const base = process.env.PATH || '';
-        process.env.PATH = base ? `${base};${fresh}` : fresh;
-        process.env.Path = process.env.PATH;
-      }
-    }
-  }
-
+  // Verify by scanning PATH *and* the known install folders (winget Links,
+  // npm/pip/dotnet/scoop) — the installer usually drops the binary somewhere
+  // not yet on this process's PATH.
+  const location = findTool(tool.check, freshWindowsPath());
   const installed = !!location;
   // The install command itself succeeded but the binary isn't detectable yet.
   const pendingPath = !installed && r.ok;
@@ -308,4 +278,4 @@ async function installTool(id) {
   };
 }
 
-module.exports = { listTools, checkTool, installTool, findTool, RE_TOOLS, CATEGORIES };
+module.exports = { listTools, statusOf, checkTool, installTool, findTool, RE_TOOLS, CATEGORIES };

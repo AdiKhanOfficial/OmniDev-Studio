@@ -1751,36 +1751,42 @@ function renderReTools(data) {
       : '<span class="re-pm-warn">No package manager (winget / scoop / pip / npm / dotnet) detected — installs will show manual steps.</span>';
   }
 
-  const installedCount = data.tools.filter(t => t.installed).length;
-  let html = `<div class="re-count">${installedCount}/${data.tools.length} installed</div>`;
+  renderReCount(data.tools);
+  let html = '';
   for (const cat of data.categories) {
     const inCat = data.tools.filter(t => t.category === cat);
     if (!inCat.length) continue;
     html += `<div class="re-cat-hdr">${escapeHtml(cat)}</div>`;
     html += inCat.map(reToolCard).join('');
   }
-  list.innerHTML = html;
+  list.innerHTML = `<div class="re-count" id="re-count"></div>` + html;
+  renderReCount(data.tools);
+  list.querySelectorAll('.re-tool-card').forEach(wireReCard);
+}
 
-  list.querySelectorAll('.re-install-btn').forEach(btn => {
-    btn.onclick = () => installReTool(btn.dataset.id, btn);
-  });
-  list.querySelectorAll('.re-link-btn').forEach(btn => {
-    btn.onclick = () => ipcRenderer.invoke('open-external-url', btn.dataset.url).catch(e => showToast(e.message));
-  });
+function renderReCount(tools) {
+  const el = document.getElementById('re-count');
+  if (el && tools) el.textContent = `${tools.filter(t => t.installed).length}/${tools.length} installed`;
 }
 
 function reToolCard(t) {
-  const statusBadge = t.installed
-    ? '<span class="re-badge re-badge-ok">Installed</span>'
-    : '<span class="re-badge re-badge-no">Not installed</span>';
-  let action;
+  let statusBadge, action;
   if (t.installed) {
+    statusBadge = '<span class="re-badge re-badge-ok">Installed</span>';
     action = `<span class="re-loc" title="${escapeHtml(t.location || '')}">${escapeHtml(t.location || 'on PATH')}</span>`;
+  } else if (t.pendingRestart) {
+    statusBadge = '<span class="re-badge re-badge-pending">Restart to detect</span>';
+    action = `<button class="btn btn-xs btn-outline re-recheck-btn" data-id="${escapeHtml(t.id)}">Re-check</button>`;
   } else if (t.canAutoInstall) {
+    statusBadge = '<span class="re-badge re-badge-no">Not installed</span>';
     action = `<button class="btn btn-xs btn-primary re-install-btn" data-id="${escapeHtml(t.id)}">Install (${escapeHtml(t.installMethod)})</button>`;
   } else {
+    statusBadge = '<span class="re-badge re-badge-no">Not installed</span>';
     action = `<button class="btn btn-xs btn-outline re-link-btn" data-url="${escapeHtml(t.url || '')}">Get it ↗</button>`;
   }
+  const note = t.pendingRestart
+    ? '<div class="re-tool-manual">The install finished but the tool is not detectable yet. Restart OmniDev (or your terminal) and it will be picked up.</div>'
+    : (!t.installed && !t.canAutoInstall && t.manual ? `<div class="re-tool-manual">${escapeHtml(t.manual)}</div>` : '');
   return `
     <div class="re-tool-card ${t.installed ? 'installed' : ''}" data-id="${escapeHtml(t.id)}">
       <div class="re-tool-top">
@@ -1789,41 +1795,74 @@ function reToolCard(t) {
       </div>
       <div class="re-tool-desc">${escapeHtml(t.description)}</div>
       <div class="re-tool-action">${action}</div>
-      ${(!t.installed && !t.canAutoInstall && t.manual) ? `<div class="re-tool-manual">${escapeHtml(t.manual)}</div>` : ''}
+      ${note}
     </div>`;
 }
 
+// Attach handlers to a single card (used on full render and on in-place update).
+function wireReCard(card) {
+  card.querySelector('.re-install-btn')?.addEventListener('click', e => installReTool(e.currentTarget.dataset.id, e.currentTarget));
+  card.querySelector('.re-recheck-btn')?.addEventListener('click', e => recheckReTool(e.currentTarget.dataset.id));
+  card.querySelector('.re-link-btn')?.addEventListener('click', e => ipcRenderer.invoke('open-external-url', e.currentTarget.dataset.url).catch(err => showToast(err.message)));
+}
+
+// Replace one card in place from fresh status; keeps the cache in sync.
+function applyReStatus(status) {
+  if (reToolsCache?.tools) {
+    const i = reToolsCache.tools.findIndex(t => t.id === status.id);
+    if (i >= 0) reToolsCache.tools[i] = status;
+    renderReCount(reToolsCache.tools);
+  }
+  const card = document.querySelector(`.re-tool-card[data-id="${CSS.escape(status.id)}"]`);
+  if (card) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = reToolCard(status);
+    const fresh = tmp.firstElementChild;
+    card.replaceWith(fresh);
+    wireReCard(fresh);
+  }
+}
+
+// Re-check ONE tool and update just its card — no full pane re-scan.
+async function recheckReTool(id, pendingHint = false) {
+  let status;
+  try { status = await ipcRenderer.invoke('check-re-tool', id); }
+  catch (e) { showToast(e.message); return; }
+  if (pendingHint && !status.installed) status = { ...status, pendingRestart: true };
+  applyReStatus(status);
+  if (status.installed) showToast(`${id} detected ✓`);
+}
+
 async function installReTool(id, btn) {
-  // Inline loading state on the card itself (survives until the re-scan).
+  // Inline loading state on the card itself.
   const card = btn.closest('.re-tool-card');
   const actionBox = btn.parentElement;
   if (card) card.classList.add('re-installing');
   if (actionBox) actionBox.innerHTML = '<span class="re-installing-note"><span class="re-spin"></span>Installing… (progress in Jobs pane)</span>';
-  showToast(`Installing ${id} — watch progress in the Activity / Jobs pane.`);
+  showToast(`Installing ${id} — progress in the Jobs pane.`);
 
   let res;
   try {
     res = await ipcRenderer.invoke('install-re-tool-ui', id);
   } catch (e) {
     showToast(`Install failed: ${e.message}`);
-    await refreshRePane(true);   // re-verify actual state
+    await recheckReTool(id);   // verify actual state, update just this card
     return;
   }
 
-  if (res.installed) {
-    showToast(`${id} installed ✓`);
-  } else if (res.pendingPath) {
-    showToast(`${id} installed — restart OmniDev if it still shows "Not installed".`);
-  } else if (res.needsManual) {
+  if (res.needsManual) {
     showToast(`${id}: no auto-installer here — opening instructions.`);
     if (res.url) ipcRenderer.invoke('open-external-url', res.url).catch(() => {});
+  } else if (res.installed) {
+    showToast(`${id} installed ✓`);
+  } else if (res.pendingPath) {
+    showToast(`${id} installed — restart OmniDev to finish detecting it.`);
   } else {
     showToast(`${id} did not install. ${res.hint || 'See the Jobs pane output.'}`);
   }
 
-  // Re-scan once (forced) so the card reflects the verified, current state and
-  // the cache stays in sync — no scan happens on ordinary pane switches.
-  await refreshRePane(true);
+  // Check ONLY this tool and update its card in place (no full re-scan).
+  await recheckReTool(id, res && res.pendingPath);
 }
 
 // ---- Agent (client) skills: Claude / Codex / Antigravity ----

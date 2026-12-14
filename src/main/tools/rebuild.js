@@ -37,6 +37,7 @@ const { spawnSync, exec, execFile } = require('child_process');
 const os = require('os');
 const workspaceManager = require('../workspace');
 const jobsManager = require('../jobs');
+const toolLocator = require('../tool-locator');
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -73,12 +74,11 @@ async function runTool(cmd, opts = {}) {
   };
 }
 
+// Resolve a tool via PATH *and* the known install folders (winget Links,
+// npm -g, pip Scripts, dotnet tools, scoop) so tools installed from the RE
+// pane are found even when their folder is not on this process's PATH.
 function findTool(names) {
-  for (const name of (Array.isArray(names) ? names : [names])) {
-    const r = spawnSync(process.platform === 'win32' ? 'where.exe' : 'which', [name], { encoding: 'utf8', timeout: 8000, windowsHide: true });
-    if (r.status === 0 && r.stdout.trim()) return r.stdout.trim().split('\n')[0].trim();
-  }
-  return null;
+  return toolLocator.locate(names);
 }
 
 function humanSize(bytes) {

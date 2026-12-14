@@ -568,6 +568,7 @@ ipcMain.handle('install-bundled-skill', (event, { client, folder, force }) =>
 
 // Reverse-engineering tool setup (on-demand one-click installs)
 ipcMain.handle('list-re-tools', () => reSetup.listTools());
+ipcMain.handle('check-re-tool', (event, id) => reSetup.statusOf(id));
 ipcMain.handle('install-re-tool-ui', (event, id) => reSetup.installTool(id));
 ipcMain.handle('open-external-url', async (event, url) => {
   if (!/^https?:\/\//i.test(String(url || ''))) throw new Error('Only http(s) URLs can be opened.');
