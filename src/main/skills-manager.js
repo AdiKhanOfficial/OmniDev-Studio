@@ -78,4 +78,69 @@ function setEnabled(client, folder, enabled) {
   return { client, folder, enabled };
 }
 
-module.exports = { listClientSkills, listAll, setEnabled, CLIENTS, CLIENT_LABELS };
+// ── Bundled OmniDev skills ─────────────────────────────────────────────────
+// Skills that ship inside OmniDev (repo /skills) and can be installed into a
+// connected agent's skills directory so the agent learns to use OmniDev's own
+// MCP tools (e.g. the reverse-engineering toolset).
+
+function bundledSkillsDir() {
+  // src/main/skills-manager.js -> repo root /skills (also valid inside asar
+  // when /skills is listed in the electron-builder "files").
+  return path.join(__dirname, '..', '..', 'skills');
+}
+
+function copyDirDeep(src, dest) {
+  fs.mkdirSync(dest, { recursive: true });
+  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, e.name);
+    const d = path.join(dest, e.name);
+    if (e.isDirectory()) copyDirDeep(s, d);
+    else fs.copyFileSync(s, d);
+  }
+}
+
+// List OmniDev's bundled skills, each with per-client install status.
+function listBundledSkills() {
+  const scanned = scanDir(bundledSkillsDir(), true);
+  return scanned.map(s => {
+    const installedIn = {};
+    for (const c of CLIENTS) {
+      let activeDir;
+      try { activeDir = getSkillsDirectory(c); } catch { installedIn[c] = false; continue; }
+      const parked = disabledDir(activeDir);
+      installedIn[c] = fs.existsSync(path.join(activeDir, s.folder)) || fs.existsSync(path.join(parked, s.folder));
+    }
+    return { folder: s.folder, name: s.name, description: s.description, bundled: true, installedIn };
+  });
+}
+
+// Copy a bundled skill into a client's active skills directory.
+function installBundledSkill(client, folder, { force = false } = {}) {
+  if (!CLIENTS.includes(client)) throw new Error(`Unknown client: ${client}`);
+  const src = path.join(bundledSkillsDir(), folder);
+  if (!fs.existsSync(path.join(src, 'SKILL.md'))) {
+    throw new Error(`Bundled skill "${folder}" not found in OmniDev.`);
+  }
+  const activeDir = getSkillsDirectory(client);
+  const parked = disabledDir(activeDir);
+  const destActive = path.join(activeDir, folder);
+  const destParked = path.join(parked, folder);
+
+  if (!force && (fs.existsSync(destActive) || fs.existsSync(destParked))) {
+    return { client, folder, alreadyInstalled: true, enabled: fs.existsSync(destActive) };
+  }
+  if (force) {
+    for (const p of [destActive, destParked]) {
+      try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* ignore */ }
+    }
+  }
+  fs.mkdirSync(activeDir, { recursive: true });
+  copyDirDeep(src, destActive);
+  return { client, folder, installed: true, enabled: true, dir: destActive };
+}
+
+module.exports = {
+  listClientSkills, listAll, setEnabled,
+  listBundledSkills, installBundledSkill,
+  CLIENTS, CLIENT_LABELS
+};

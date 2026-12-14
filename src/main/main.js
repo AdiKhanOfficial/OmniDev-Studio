@@ -41,6 +41,7 @@ const checkpoints = require('./checkpoints');
 const vault = require('./vault');
 const triggersManager = require('./triggers');
 const skillsManager = require('./skills-manager');
+const reSetup = require('./re-setup');
 const discovery = require('./discovery');
 const dbTools = require('./tools/database');
 const mysqlTools = require('./tools/mysql');
@@ -559,6 +560,20 @@ ipcMain.handle('reload-plugins', async () => {
 ipcMain.handle('list-all-client-skills', () => skillsManager.listAll());
 ipcMain.handle('list-client-skills', (event, client) => skillsManager.listClientSkills(client));
 ipcMain.handle('toggle-client-skill', (event, { client, folder, enabled }) => skillsManager.setEnabled(client, folder, enabled));
+
+// Bundled OmniDev skills (ship in /skills, install into an agent's dir)
+ipcMain.handle('list-bundled-skills', () => skillsManager.listBundledSkills());
+ipcMain.handle('install-bundled-skill', (event, { client, folder, force }) =>
+  skillsManager.installBundledSkill(client, folder, { force: !!force }));
+
+// Reverse-engineering tool setup (on-demand one-click installs)
+ipcMain.handle('list-re-tools', () => reSetup.listTools());
+ipcMain.handle('install-re-tool-ui', (event, id) => reSetup.installTool(id));
+ipcMain.handle('open-external-url', async (event, url) => {
+  if (!/^https?:\/\//i.test(String(url || ''))) throw new Error('Only http(s) URLs can be opened.');
+  const error = await require('electron').shell.openExternal(url);
+  return { ok: !error };
+});
 
 ipcMain.handle('open-plugins-dir', () => {
   const { shell } = require('electron');

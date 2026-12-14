@@ -373,6 +373,8 @@ function renderProjectDropdown() {
       const res = await ipcRenderer.invoke('set-active-project', p.id);
       state.activeProject = res.activeProject;
       state.mcpUrl = res.mcpUrl;
+      // Move the just-opened workspace to the top of the list.
+      state.projects = [p, ...state.projects.filter(x => x.id !== p.id)];
       updateProjectUI();
       loadFileTree();
       renderRecentWorkspaces();
@@ -421,8 +423,11 @@ function renderRecentWorkspaces() {
       const res = await ipcRenderer.invoke('set-active-project', p.id);
       state.activeProject = res.activeProject;
       state.mcpUrl = res.mcpUrl;
+      // Move the just-opened workspace to the top of the list.
+      state.projects = [p, ...state.projects.filter(x => x.id !== p.id)];
       updateProjectUI();
       loadFileTree();
+      renderRecentWorkspaces();
       showBlankScreen();
       showToast(`Opened workspace: ${p.name}`);
     };
@@ -1322,7 +1327,8 @@ function setupEventListeners() {
           type: 'General',
           notes: ''
         });
-        state.projects.unshift(res.project);
+        // Backend dedupes by path, so drop any existing copy before adding to top.
+        state.projects = [res.project, ...state.projects.filter(p => p.id !== res.project.id)];
         state.activeProject = res.project;
         state.mcpUrl = res.mcpUrl;
         updateProjectUI();
@@ -1362,7 +1368,8 @@ function setupEventListeners() {
       type: wizType.value,
       notes: wizNotes.value
     });
-    state.projects.unshift(res.project);
+    // Backend dedupes by path, so drop any existing copy before adding to top.
+    state.projects = [res.project, ...state.projects.filter(p => p.id !== res.project.id)];
     state.activeProject = res.project;
     state.mcpUrl = res.mcpUrl;
     modalNewProject.style.display = 'none';
@@ -1664,7 +1671,138 @@ async function refreshSkillsPane() {
   }
   list.innerHTML = plugins.map(renderSkillCard).join('');
   wireSkillCards(plugins);
+  refreshBundledSkills();
   refreshClientSkills();
+}
+
+// ---- Bundled OmniDev skills: install into a connected agent ----
+const SKILL_CLIENT_LABELS = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
+async function refreshBundledSkills() {
+  const box = document.getElementById('bundled-skills-list');
+  if (!box) return;
+  let skills;
+  try { skills = await ipcRenderer.invoke('list-bundled-skills'); }
+  catch (e) { box.innerHTML = `<div class="empty-placeholder-sm">${escapeHtml(e.message)}</div>`; return; }
+  if (!skills || !skills.length) { box.innerHTML = '<div class="empty-placeholder-sm">No bundled skills.</div>'; return; }
+  box.innerHTML = skills.map(s => `
+    <div class="skill-card">
+      <div class="skill-card-top">
+        <span class="skill-name">${escapeHtml(s.name)}</span>
+        <span class="skill-cat">OmniDev</span>
+      </div>
+      ${s.description ? `<div class="skill-desc">${escapeHtml(s.description)}</div>` : ''}
+      <div class="bundled-install-row">
+        ${Object.keys(SKILL_CLIENT_LABELS).map(c => {
+          const on = s.installedIn && s.installedIn[c];
+          return `<button class="btn btn-xs ${on ? 'btn-outline' : 'btn-primary'} bundled-install-btn"
+            data-folder="${escapeHtml(s.folder)}" data-client="${c}" ${on ? 'data-reinstall="1"' : ''}>
+            ${on ? '✓ ' : ''}${SKILL_CLIENT_LABELS[c]}${on ? '' : ''}</button>`;
+        }).join('')}
+      </div>
+    </div>
+  `).join('');
+  box.querySelectorAll('.bundled-install-btn').forEach(btn => {
+    btn.onclick = async () => {
+      const { folder, client } = btn.dataset;
+      const reinstall = btn.dataset.reinstall === '1';
+      btn.disabled = true;
+      const prev = btn.textContent;
+      btn.textContent = '…';
+      try {
+        const res = await ipcRenderer.invoke('install-bundled-skill', { client, folder, force: reinstall });
+        if (res.alreadyInstalled) showToast(`Already installed for ${SKILL_CLIENT_LABELS[client]} — reconnect the agent to load it.`);
+        else showToast(`Installed "${folder}" for ${SKILL_CLIENT_LABELS[client]} — reconnect the agent to load it.`);
+        refreshBundledSkills();
+        if (currentSkillClient === client) refreshClientSkills();
+      } catch (e) {
+        btn.disabled = false; btn.textContent = prev;
+        showToast(e.message);
+      }
+    };
+  });
+}
+
+// ---- Reverse Engineering tools pane ----
+async function refreshRePane() {
+  const list = document.getElementById('re-tools-list');
+  const pmBox = document.getElementById('re-pm-status');
+  if (!list) return;
+  list.innerHTML = '<div class="empty-placeholder">Scanning installed tools…</div>';
+  let data;
+  try { data = await ipcRenderer.invoke('list-re-tools'); }
+  catch (e) { list.innerHTML = `<div class="empty-placeholder">${escapeHtml(e.message)}</div>`; return; }
+
+  if (pmBox) {
+    const pm = data.packageManagers || {};
+    const avail = Object.keys(pm).filter(k => pm[k]);
+    pmBox.innerHTML = avail.length
+      ? `Package managers detected: ${avail.map(a => `<span class="re-pm-chip">${escapeHtml(a)}</span>`).join('')}`
+      : '<span class="re-pm-warn">No package manager (winget / scoop / pip / npm / dotnet) detected — installs will show manual steps.</span>';
+  }
+
+  const installedCount = data.tools.filter(t => t.installed).length;
+  let html = `<div class="re-count">${installedCount}/${data.tools.length} installed</div>`;
+  for (const cat of data.categories) {
+    const inCat = data.tools.filter(t => t.category === cat);
+    if (!inCat.length) continue;
+    html += `<div class="re-cat-hdr">${escapeHtml(cat)}</div>`;
+    html += inCat.map(reToolCard).join('');
+  }
+  list.innerHTML = html;
+
+  list.querySelectorAll('.re-install-btn').forEach(btn => {
+    btn.onclick = () => installReTool(btn.dataset.id, btn);
+  });
+  list.querySelectorAll('.re-link-btn').forEach(btn => {
+    btn.onclick = () => ipcRenderer.invoke('open-external-url', btn.dataset.url).catch(e => showToast(e.message));
+  });
+}
+
+function reToolCard(t) {
+  const statusBadge = t.installed
+    ? '<span class="re-badge re-badge-ok">Installed</span>'
+    : '<span class="re-badge re-badge-no">Not installed</span>';
+  let action;
+  if (t.installed) {
+    action = `<span class="re-loc" title="${escapeHtml(t.location || '')}">${escapeHtml(t.location || 'on PATH')}</span>`;
+  } else if (t.canAutoInstall) {
+    action = `<button class="btn btn-xs btn-primary re-install-btn" data-id="${escapeHtml(t.id)}">Install (${escapeHtml(t.installMethod)})</button>`;
+  } else {
+    action = `<button class="btn btn-xs btn-outline re-link-btn" data-url="${escapeHtml(t.url || '')}">Get it ↗</button>`;
+  }
+  return `
+    <div class="re-tool-card ${t.installed ? 'installed' : ''}" data-id="${escapeHtml(t.id)}">
+      <div class="re-tool-top">
+        <span class="re-tool-name">${escapeHtml(t.label)}</span>
+        ${statusBadge}
+      </div>
+      <div class="re-tool-desc">${escapeHtml(t.description)}</div>
+      <div class="re-tool-action">${action}</div>
+      ${(!t.installed && !t.canAutoInstall && t.manual) ? `<div class="re-tool-manual">${escapeHtml(t.manual)}</div>` : ''}
+    </div>`;
+}
+
+async function installReTool(id, btn) {
+  btn.disabled = true;
+  const prev = btn.textContent;
+  btn.textContent = 'Installing…';
+  showToast(`Installing ${id} — watch progress in the Activity / Jobs pane.`);
+  try {
+    const res = await ipcRenderer.invoke('install-re-tool-ui', id);
+    if (res.ok || res.alreadyInstalled) {
+      showToast(`${id} installed.`);
+    } else if (res.needsManual) {
+      showToast(`${id}: no auto-installer available — opening instructions.`);
+      if (res.url) ipcRenderer.invoke('open-external-url', res.url).catch(() => {});
+    } else {
+      showToast(`${id} install did not complete. ${res.hint || 'See the Jobs pane for output.'}`);
+    }
+  } catch (e) {
+    showToast(`Install failed: ${e.message}`);
+  } finally {
+    btn.disabled = false; btn.textContent = prev;
+    refreshRePane();
+  }
 }
 
 // ---- Agent (client) skills: Claude / Codex / Antigravity ----
@@ -1861,6 +1999,7 @@ function buildPaletteCommands() {
     { kind: 'Pane', label: 'Open Checkpoints', ic: '↺', run: () => activateRailPane('pane-checkpoints') },
     { kind: 'Pane', label: 'Open Live Preview', ic: '🖥', run: () => activateRailPane('pane-preview') },
     { kind: 'Pane', label: 'Open Database Browser', ic: '🗄', run: () => activateRailPane('pane-db') },
+    { kind: 'Pane', label: 'Open Reverse Engineering Tools', ic: '🧬', run: () => activateRailPane('pane-re') },
     { kind: 'Action', label: 'Create a new skill', ic: '＋', run: () => openNewSkillModal() },
     { kind: 'Action', label: 'Open plugins folder', ic: '📂', run: () => ipcRenderer.invoke('open-plugins-dir') },
     { kind: 'Action', label: 'Reload all skills', ic: '↺', run: async () => { await ipcRenderer.invoke('reload-plugins'); refreshSkillsPane(); showToast('Skills reloaded.'); } },
@@ -1934,8 +2073,12 @@ function setupV2Features() {
       if (id === 'pane-skills') refreshSkillsPane();
       else if (id === 'pane-tools') refreshToolsPane();
       else if (id === 'pane-history') refreshAuditPane();
+      else if (id === 'pane-re') refreshRePane();
     });
   });
+
+  // RE tools pane
+  document.getElementById('btn-re-refresh')?.addEventListener('click', refreshRePane);
 
   // Skills pane buttons
   document.getElementById('btn-new-skill')?.addEventListener('click', openNewSkillModal);

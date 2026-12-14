@@ -51,7 +51,8 @@
     "files": [
       "src/**/*",
       "assets/**/*",
-      "plugins/**/*"
+      "plugins/**/*",
+      "skills/**/*"
     ],
     "win": {
       "icon": "assets/icon.ico",

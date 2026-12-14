@@ -152,6 +152,12 @@
               <path d="M8 1c3.3 0 6 1.1 6 2.5S11.3 6 8 6 2 4.9 2 3.5 4.7 1 8 1zM2 5.8C3.2 6.6 5.4 7 8 7s4.8-.4 6-1.2v2.4C14 9.6 11.3 10.5 8 10.5S2 9.6 2 8.2V5.8zM2 10.4c1.2.8 3.4 1.1 6 1.1s4.8-.3 6-1.1v2.1C14 14 11.3 15 8 15s-6-1-6-2.5v-2.1z" fill="currentColor"/>
             </svg>
           </button>
+
+          <button class="rail-icon" data-pane="pane-re" title="Reverse Engineering Tools">
+            <svg class="icon-svg" viewBox="0 0 16 16" width="20" height="20">
+              <path d="M5.5 4.5h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zm1 1.5v3h3V6h-3zM6 1.25a.6.6 0 0 1 1.2 0V3H6V1.25zm2.4 0a.6.6 0 0 1 1.2 0V3H8.4V1.25zM6 13H7.2v1.75a.6.6 0 0 1-1.2 0V13zm2.4 0h1.2v1.75a.6.6 0 0 1-1.2 0V13zM13 6h1.75a.6.6 0 0 1 0 1.2H13V6zm0 2.4h1.75a.6.6 0 0 1 0 1.2H13V8.4zM1.25 6H3v1.2H1.25a.6.6 0 0 1 0-1.2zm0 2.4H3v1.2H1.25a.6.6 0 0 1 0-1.2z" fill="currentColor"/>
+            </svg>
+          </button>
         </div>
 
         <div class="rail-bottom">
@@ -264,8 +270,16 @@
             </div>
 
             <div class="skills-subhdr" style="margin-top:14px;">
+              OMNIDEV SKILLS <span class="skills-sub-note">install into an agent</span>
+            </div>
+            <div id="bundled-skills-list">
+              <div class="empty-placeholder-sm">Loading…</div>
+            </div>
+
+            <div class="skills-subhdr" style="margin-top:14px;">
               AGENT SKILLS <span class="skills-sub-note">toggle off to save tokens</span>
             </div>
+            <div class="skills-reconnect-note">Changes apply after the agent reconnects / restarts.</div>
             <div class="client-skill-tabs" id="client-skill-tabs">
               <button class="cs-tab active" data-client="claude">Claude</button>
               <button class="cs-tab" data-client="codex">Codex</button>
@@ -273,6 +287,25 @@
             </div>
             <div id="client-skills-list">
               <div class="empty-placeholder-sm">Select a client.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pane: Reverse Engineering Tools -->
+        <div class="sidebar-view" id="pane-re">
+          <div class="view-header">
+            <span class="view-title">REVERSE ENGINEERING</span>
+            <div class="view-actions">
+              <button class="action-btn" id="btn-re-refresh" title="Re-scan installed tools">
+                <svg class="icon-svg" viewBox="0 0 16 16" width="13" height="13"><path d="M13.65 2.35A8 8 0 1 0 16 8h-1.5a6.5 6.5 0 1 1-1.9-4.6l-2.1 2.1h5.5V0l-2.35 2.35z" fill="currentColor"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="re-scroll">
+            <div class="re-intro">One-click setup for the external tools OmniDev's RE tools drive. Installs run via your package managers and stream into the Jobs pane.</div>
+            <div class="re-pm-status" id="re-pm-status"></div>
+            <div id="re-tools-list">
+              <div class="empty-placeholder">Loading tools…</div>
             </div>
           </div>
         </div>

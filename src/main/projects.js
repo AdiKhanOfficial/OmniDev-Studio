@@ -57,12 +57,42 @@ class ProjectsManager extends EventEmitter {
     return this.get(this.activeProjectId);
   }
 
+  // Normalize a path for comparison (case-insensitive on Windows).
+  _normalizePath(p) {
+    const resolved = path.resolve(p);
+    return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  }
+
+  // Move a project to the front of the list (most recently opened first).
+  _moveToTop(id) {
+    const idx = this.projects.findIndex(p => p.id === id);
+    if (idx > 0) {
+      const [proj] = this.projects.splice(idx, 1);
+      this.projects.unshift(proj);
+    }
+  }
+
   create({ name, path: dirPath, description = '', notes = '', type = 'General' }) {
     if (!name || !dirPath) {
       throw new Error('Project name and directory path are required.');
     }
 
     const resolved = path.resolve(dirPath);
+
+    // If a workspace with this path already exists, reuse it instead of
+    // adding a duplicate entry. Just re-activate it and bump it to the top.
+    const existing = this.projects.find(
+      p => this._normalizePath(p.path) === this._normalizePath(resolved)
+    );
+    if (existing) {
+      existing.lastOpenedAt = new Date().toISOString();
+      this.activeProjectId = existing.id;
+      this._moveToTop(existing.id);
+      this.save();
+      this.emit('projectUpdated', existing);
+      return existing;
+    }
+
     if (!fs.existsSync(resolved)) {
       fs.mkdirSync(resolved, { recursive: true });
     }
@@ -126,6 +156,7 @@ class ProjectsManager extends EventEmitter {
     if (!proj) throw new Error(`Project ${id} not found.`);
     this.activeProjectId = id;
     proj.lastOpenedAt = new Date().toISOString();
+    this._moveToTop(id);
     this.save();
     this.emit('projectUpdated', proj);
     return proj;

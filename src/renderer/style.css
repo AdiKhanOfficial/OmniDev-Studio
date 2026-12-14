@@ -2063,7 +2063,7 @@ button.tree-row:not(:hover):not(.selected) { background: transparent; }
 /* ======================================================== */
 
 /* Shared scroll containers for new panes */
-.skills-scroll, .tools-scroll, .audit-scroll {
+.skills-scroll, .tools-scroll, .audit-scroll, .re-scroll {
   flex: 1;
   overflow-y: auto;
   padding: 8px;
@@ -2336,3 +2336,29 @@ button.tree-row:not(:hover):not(.selected) { background: transparent; }
 .cs-tab.active { background: var(--bg-hover); color: var(--text-bright); border-color: var(--border-focus); }
 .cs-count { font-size: 10px; color: var(--text-muted); padding: 0 8px 6px; }
 #client-skills-list { padding: 0 8px; }
+
+/* ---- Bundled OmniDev skills ---- */
+#bundled-skills-list { padding: 0 8px; }
+.skills-reconnect-note { font-size: 10px; color: var(--amber); padding: 0 8px 6px; opacity: .9; }
+.bundled-install-row { display: flex; gap: 5px; margin-top: 8px; flex-wrap: wrap; }
+.bundled-install-btn { flex: 1; min-width: 72px; }
+
+/* ---- Reverse Engineering pane ---- */
+.re-intro { font-size: 11px; color: var(--text-muted); padding: 0 2px 8px; line-height: 1.5; }
+.re-pm-status { font-size: 10.5px; color: var(--text-muted); padding: 0 2px 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.re-pm-chip { background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--green); border-radius: 10px; padding: 1px 7px; font-size: 10px; }
+.re-pm-warn { color: var(--amber); }
+.re-count { font-size: 10px; color: var(--text-muted); padding: 0 2px 6px; }
+.re-cat-hdr { font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: var(--brand-accent); font-weight: 700; padding: 8px 2px 5px; }
+.re-tool-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; margin-bottom: 7px; }
+.re-tool-card.installed { border-color: color-mix(in srgb, var(--green) 45%, var(--border)); }
+.re-tool-top { display: flex; align-items: center; gap: 6px; }
+.re-tool-name { font-size: 12.5px; font-weight: 600; color: var(--text-bright); flex: 1; }
+.re-badge { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 1px 6px; border-radius: 9px; white-space: nowrap; }
+.re-badge-ok { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+.re-badge-no { background: color-mix(in srgb, var(--text-muted) 16%, transparent); color: var(--text-muted); }
+.re-tool-desc { font-size: 11px; color: var(--text-muted); margin: 5px 0 7px; line-height: 1.45; }
+.re-tool-action { display: flex; align-items: center; gap: 6px; }
+.re-tool-action .btn { flex: none; }
+.re-loc { font-size: 10px; color: var(--text-muted); font-family: var(--font-code); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.re-tool-manual { font-size: 10px; color: var(--text-muted); margin-top: 6px; line-height: 1.45; opacity: .85; }
