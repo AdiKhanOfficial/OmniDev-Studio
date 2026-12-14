@@ -39,6 +39,23 @@ function freshWindowsPath() {
   return _freshPath;
 }
 
+// Add a Scoop apps root's bin folders. Scans each app's version folders
+// directly (and 'current'), because a 'current' junction can be missing or
+// broken — and some packages (e.g. gcc) don't shim every binary (objdump).
+function pushScoopAppDirs(dirs, appsRoot) {
+  let apps;
+  try { apps = fs.readdirSync(appsRoot); } catch { return; }
+  for (const app of apps) {
+    const appDir = path.join(appsRoot, app);
+    let subs;
+    try { subs = fs.readdirSync(appDir); } catch { continue; }
+    for (const sub of subs) {               // version folders + 'current'
+      const d = path.join(appDir, sub);
+      dirs.push(d, path.join(d, 'bin'), path.join(d, 'Scripts'));
+    }
+  }
+}
+
 // Standard folders installers use that may not be on PATH.
 function candidateDirs() {
   const dirs = [];
@@ -65,16 +82,7 @@ function candidateDirs() {
   // OmniDev's own private environment (scoop installed into our folder).
   const omniEnv = path.join(LA, 'OmniDev', 'env');
   dirs.push(path.join(omniEnv, 'shims'));
-  try {
-    const apps = path.join(omniEnv, 'apps');
-    for (const app of fs.readdirSync(apps)) {
-      dirs.push(
-        path.join(apps, app, 'current'),
-        path.join(apps, app, 'current', 'bin'),
-        path.join(apps, app, 'current', 'Scripts')  // e.g. the env Python's pip scripts
-      );
-    }
-  } catch { /* ignore */ }
+  pushScoopAppDirs(dirs, path.join(omniEnv, 'apps'));
 
   // Python user + program Scripts dirs (pip console scripts: capa, floss, frida)
   for (const base of [path.join(AD, 'Python'), path.join(LA, 'Programs', 'Python'), 'C:\\Python', PF]) {
@@ -85,13 +93,8 @@ function candidateDirs() {
     } catch { /* ignore */ }
   }
 
-  // scoop app bin folders
-  try {
-    const apps = path.join(home, 'scoop', 'apps');
-    for (const app of fs.readdirSync(apps)) {
-      dirs.push(path.join(apps, app, 'current'), path.join(apps, app, 'current', 'bin'));
-    }
-  } catch { /* ignore */ }
+  // scoop (user default) app bin folders
+  pushScoopAppDirs(dirs, path.join(home, 'scoop', 'apps'));
 
   // radare2 / Ghidra common install roots (winget / manual)
   for (const root of [PF, PF86]) {

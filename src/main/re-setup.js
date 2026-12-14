@@ -34,10 +34,11 @@ const ENV_INSTALL = {
   radare2: 'scoop install radare2',
   yara: 'scoop install yara',
   upx: 'scoop install upx',
+  objdump: 'scoop install gcc',   // mingw gcc ships GNU binutils (objdump, nm, ...)
   die: 'scoop install detect-it-easy',
-  jadx: 'scoop install jadx',
-  apktool: 'scoop install apktool',
-  ghidra: 'scoop install ghidra',
+  jadx: 'scoop install temurin17-jdk; scoop install jadx',      // needs Java
+  apktool: 'scoop install temurin17-jdk; scoop install apktool', // needs Java
+  ghidra: 'scoop install temurin17-jdk; scoop install ghidra',   // needs JDK 17+
   adb: 'scoop install adb',
   ilspycmd: 'scoop install dotnet-sdk; dotnet tool install --tool-path "<SHIMS>" ilspycmd',
   frida: 'scoop install python; python -m pip install frida-tools',
