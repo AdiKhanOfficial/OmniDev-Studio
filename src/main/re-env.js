@@ -38,8 +38,18 @@ function status() {
 }
 
 // Install Scoop into OmniDev's folder (no admin) and add the extras + java
-// buckets. Runs as a tracked job so progress streams into the Jobs pane.
-async function bootstrap() {
+// buckets. Idempotent: a re-run skips anything already present (no
+// re-downloads) and finishes fast. Runs as a tracked job so the STEP lines
+// stream into the Jobs pane. Concurrent calls share one job.
+let _bootstrapPromise = null;
+function bootstrap() {
+  if (_bootstrapPromise) return _bootstrapPromise;       // coalesce double-clicks
+  _bootstrapPromise = _doBootstrap().finally(() => { _bootstrapPromise = null; });
+  return _bootstrapPromise;
+}
+function isBootstrapping() { return !!_bootstrapPromise; }
+
+async function _doBootstrap() {
   const dir = envDir();
   const script = [
     "$ErrorActionPreference='Stop'",
@@ -47,15 +57,23 @@ async function bootstrap() {
     '$env:SCOOP=$dir',
     'New-Item -ItemType Directory -Force -Path $dir | Out-Null',
     'Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force',
-    'if (-not (Test-Path "$dir\\shims\\scoop.cmd")) {',
+    '$scoop="$dir\\shims\\scoop.cmd"',
+    'if (-not (Test-Path $scoop)) {',
+    '  Write-Output "STEP 1/3 Installing Scoop (one-time download)...";',
     '  Invoke-RestMethod -Uri https://get.scoop.sh -OutFile "$env:TEMP\\omnidev-scoop-install.ps1";',
     '  & "$env:TEMP\\omnidev-scoop-install.ps1" -ScoopDir $dir;',
+    '} else { Write-Output "STEP 1/3 Scoop already installed - skipping."; }',
+    'if (-not (Test-Path "$dir\\shims\\git.exe")) {',
+    '  Write-Output "STEP 2/3 Installing git (needed for tool buckets)...";',
+    '  & $scoop install git;',
+    '} else { Write-Output "STEP 2/3 git already present - skipping."; }',
+    'Write-Output "STEP 3/3 Checking tool buckets...";',
+    '$have = (& $scoop bucket list | Out-String)',
+    'foreach ($b in @("extras","java")) {',
+    '  if ($have -notmatch $b) { Write-Output ("  adding bucket " + $b + "..."); & $scoop bucket add $b; }',
+    '  else { Write-Output ("  bucket " + $b + " already added."); }',
     '}',
-    '$scoop="$dir\\shims\\scoop.cmd";',
-    '& $scoop install git;',          // buckets need git
-    '& $scoop bucket add extras;',    // ghidra, detect-it-easy, adb, dotnet-sdk
-    '& $scoop bucket add java;',      // JDK for apktool/ghidra
-    'Write-Output "OMNIDEV_ENV_DONE"'
+    'Write-Output "OMNIDEV_ENV_DONE - environment ready."'
   ].join('\n');
 
   const r = await jobsManager.runTracked({
@@ -87,4 +105,4 @@ async function runInEnv(command, label) {
 // Single-quote a string for safe use in PowerShell.
 function psLiteral(s) { return "'" + String(s).replace(/'/g, "''") + "'"; }
 
-module.exports = { envDir, shimsDir, status, isInstalled, bootstrap, runInEnv };
+module.exports = { envDir, shimsDir, status, isInstalled, isBootstrapping, bootstrap, runInEnv };

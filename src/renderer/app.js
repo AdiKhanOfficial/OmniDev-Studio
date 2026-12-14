@@ -1728,22 +1728,40 @@ async function refreshBundledSkills() {
 // Scan once and cache. Opening the pane re-uses the cache; the user re-scans
 // explicitly with the Refresh button (or after an install).
 let reToolsCache = null;
+let reEnvSetupBusy = false;
 async function refreshRePane(forceScan = false) {
   const list = document.getElementById('re-tools-list');
   if (!list) return;
-  if (!forceScan && reToolsCache) { renderReTools(reToolsCache); return; }
+  // Env status is a cheap file check — always get it fresh so the bar never
+  // shows a stale "Set up" button after the env is already installed.
+  let freshEnv = null;
+  try { freshEnv = await ipcRenderer.invoke('re-env-status'); } catch { /* ignore */ }
+
+  if (!forceScan && reToolsCache) {
+    if (freshEnv) reToolsCache.env = freshEnv;
+    renderReTools(reToolsCache);
+    return;
+  }
   list.innerHTML = '<div class="empty-placeholder">Scanning installed tools…</div>';
   try { reToolsCache = await ipcRenderer.invoke('list-re-tools'); }
   catch (e) { list.innerHTML = `<div class="empty-placeholder">${escapeHtml(e.message)}</div>`; return; }
+  if (freshEnv) reToolsCache.env = freshEnv;
   renderReTools(reToolsCache);
 }
 
 function renderReEnvBar(env) {
   const bar = document.getElementById('re-env-bar');
   if (!bar) return;
+  // A setup is in progress (this session or a job still running) → show that,
+  // never a clickable button, so switching panes and back can't start a 2nd job.
+  if (reEnvSetupBusy || (env && env.settingUp)) {
+    bar.className = 're-env-bar';
+    bar.innerHTML = '<span class="re-installing-note"><span class="re-spin"></span>Setting up the OmniDev environment… downloading Scoop + tools. First time can take a few minutes — live output is in the Jobs pane.</span>';
+    return;
+  }
   if (env && env.installed) {
     bar.className = 're-env-bar ready';
-    bar.innerHTML = `<span class="re-env-dot"></span><span>OmniDev environment ready — tools install here, isolated & without admin.</span>`;
+    bar.innerHTML = `<span class="re-env-dot"></span><span>OmniDev environment ready — tools install here, isolated &amp; without admin.</span>`;
   } else {
     bar.className = 're-env-bar';
     bar.innerHTML = `
@@ -1754,14 +1772,28 @@ function renderReEnvBar(env) {
 }
 
 async function setupReEnv() {
-  const bar = document.getElementById('re-env-bar');
-  if (bar) { bar.className = 're-env-bar'; bar.innerHTML = '<span class="re-installing-note"><span class="re-spin"></span>Setting up the OmniDev environment… (progress in Jobs pane)</span>'; }
-  showToast('Setting up OmniDev environment — progress in the Jobs pane.');
+  if (reEnvSetupBusy) return;                       // guard against double-run
+  // If it is already set up, just refresh — don't launch a redundant job.
+  try {
+    const st = await ipcRenderer.invoke('re-env-status');
+    if (st && st.installed && !st.settingUp) {
+      if (reToolsCache) reToolsCache.env = st;
+      showToast('OmniDev environment is already set up ✓');
+      await refreshRePane(true);
+      return;
+    }
+  } catch { /* ignore */ }
+
+  reEnvSetupBusy = true;
+  renderReEnvBar();                                 // lock the bar to the busy note
+  showToast('Setting up OmniDev environment — live output in the Jobs pane.');
   try {
     const res = await ipcRenderer.invoke('re-env-setup');
-    showToast(res.ok ? 'OmniDev environment ready ✓' : 'Environment setup did not complete — see the Jobs pane.');
+    showToast(res.ok ? 'OmniDev environment ready ✓' : 'Setup did not complete — see the Jobs pane.');
   } catch (e) {
     showToast(`Environment setup failed: ${e.message}`);
+  } finally {
+    reEnvSetupBusy = false;
   }
   await refreshRePane(true);   // re-scan: tools now route through the env
 }

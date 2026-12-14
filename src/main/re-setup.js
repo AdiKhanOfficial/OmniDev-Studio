@@ -396,7 +396,7 @@ async function installTool(id) {
 
 // Set up the private environment (install Scoop into OmniDev's folder).
 async function setupEnv() { return reEnv.bootstrap(); }
-function envStatus() { return reEnv.status(); }
+function envStatus() { return { ...reEnv.status(), settingUp: reEnv.isBootstrapping() }; }
 
 module.exports = {
   listTools, statusOf, checkTool, installTool, findTool,
