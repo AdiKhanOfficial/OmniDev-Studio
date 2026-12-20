@@ -44,10 +44,21 @@ class TriggersManager extends EventEmitter {
   start() {
     this._clearIntervals();
     for (const t of this.triggers) {
+      if(t.enabled&&t.type==='cron')this._cron(t);
       if (t.enabled && t.type === 'interval' && t.intervalMinutes > 0) this._arm(t);
     }
   }
 
+  _cron(t) {
+    const { CronExpressionParser }=require('cron-parser');
+    const next=CronExpressionParser.parse(t.cron).next().getTime();
+    const ms=next-Date.now();
+    this.intervalHandles[t.id]=setTimeout(()=>{
+      if(!t.enabled||!this.triggers.includes(t))return;
+      if(Date.now()>=next && t.workspace===require('./workspace').getWorkspace())this._run(t,'cron');
+      this._cron(t);
+    },Math.min(2147400000,Math.max(10,ms+5)));
+  }
   _arm(t) {
     const ms = Math.max(1, Number(t.intervalMinutes)) * 60 * 1000;
     this.intervalHandles[t.id] = setInterval(() => this._run(t, 'interval'), ms);
@@ -80,10 +91,14 @@ class TriggersManager extends EventEmitter {
     }, 1500);
   }
 
-  add({ name, type, tool, params = {}, intervalMinutes = 10, enabled = true }) {
+  add({ name, type, tool, cron, params = {}, intervalMinutes = 10, enabled = true }) {
     if (!tool) throw new Error('A trigger needs a "tool" to run.');
-    if (!['interval', 'file-change'].includes(type)) throw new Error('type must be "interval" or "file-change".');
-    const t = { id: `trg-${uuidv4().slice(0, 8)}`, name: name || tool, type, tool, params, intervalMinutes: Number(intervalMinutes) || 10, enabled: Boolean(enabled) };
+    if(type==='cron'){
+      if(String(cron).trim().split(/\s+/).length!==5)throw Error('Enter a five-field cron expression');
+      require('cron-parser').CronExpressionParser.parse(cron).next();
+    }
+    if (!['cron','interval', 'file-change'].includes(type)) throw new Error('type must be "interval" or "file-change".');
+    const t = { id: `trg-${uuidv4().slice(0, 8)}`, name: name || tool, type, tool, params, cron, workspace:require("./workspace").getWorkspace(), intervalMinutes: Number(intervalMinutes) || 10, enabled: Boolean(enabled) };
     this.triggers.push(t);
     this._save();
     this.start();

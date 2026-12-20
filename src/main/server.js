@@ -1,3 +1,7 @@
+const studioAccess = require('./studio-access');
+const desktop = require('./live-desktop');
+const desktopEnabled = client => process.platform === 'win32' && process.type === 'browser' &&
+  client?.id === 'primary' && studioAccess.allowed(client, desktop.schema.name);
 const express = require('express');
 const cors = require('cors');
 const fs = require('fs');
@@ -54,22 +58,8 @@ class ServerManager {
     // Token Validator Helper
     const validateToken = (req) => {
       const activeToken = settingsManager.get().mcpSecretToken;
-      if (!activeToken) return true; // If no token configured
-
-      const pathToken = req.params?.token;
-      const queryToken = req.query?.token;
-      const authHeader = req.headers?.authorization;
-
-      let bearer = null;
-      if (authHeader && authHeader.startsWith('Bearer ')) {
-        bearer = authHeader.slice(7).trim();
-      }
-
-      return (
-        pathToken === activeToken ||
-        queryToken === activeToken ||
-        bearer === activeToken
-      );
+      const candidate = req.params?.token || req.query?.token || req.headers?.authorization?.match(/^Bearer (.+)$/)?.[1];
+      return studioAccess.identify(req,candidate,activeToken);
     };
 
     this.app.use('/api', (req, res, next) => {
@@ -119,6 +109,7 @@ class ServerManager {
 
       const id = body.id;
       const method = body.method;
+      if (method === 'initialize') studioAccess.record(req);
       const activeProject = projectsManager.getActive();
       const workspacePath = this.requireProject && !activeProject ? null : workspaceManager.getWorkspace();
 
@@ -147,7 +138,7 @@ class ServerManager {
               name: 'OmniDev-Studio',
               version: '2.0.0'
             },
-            instructions
+            instructions: req.studioClient.id==='primary' && studioAccess.allowed(req.studioClient,'get_project_context') ? instructions : 'Workspace-scoped connection. Use tools/list for available actions.'
           }
         });
       }
@@ -158,7 +149,8 @@ class ServerManager {
 
       // MCP: tools/list
       if (method === 'tools/list') {
-        const schemas = toolRegistry.getSchemas();
+        const schemas = toolRegistry.getSchemas().filter(s=>studioAccess.allowed(req.studioClient,s.name));
+        if (desktopEnabled(req.studioClient)) schemas.push(desktop.schema);
         const mcpTools = schemas.map(s => ({
           name: s.name,
           description: s.description,
@@ -181,7 +173,16 @@ class ServerManager {
         }
         const { name, arguments: args } = body.params || {};
         try {
-          const toolResult = await toolRegistry.executeTool(name, args || {});
+          if (name === desktop.schema.name) {
+            const { studioToken, studioClient } = req;
+            const project = activeProject?.id;
+            const valid = () => desktopEnabled(studioClient) && studioToken === this.getSecretToken() &&
+              project === projectsManager.getActive()?.id && workspacePath === workspaceManager.getWorkspace();
+            const result = await studioAccess.execute(req, name, {}, () =>
+              desktop.live.call(studioToken, args || {}, valid));
+            return res.json({ jsonrpc: '2.0', id, result });
+          }
+          const toolResult = await studioAccess.execute(req,name,args||{},()=>toolRegistry.executeTool(name, args || {}));
           const isError = toolResult && toolResult.approved === false;
 
           let textContent = '';
@@ -240,8 +241,8 @@ class ServerManager {
       res.setHeader('Connection', 'keep-alive');
       res.flushHeaders?.();
 
-      const activeToken = settingsManager.get().mcpSecretToken;
-      const endpointUri = `/messages/${activeToken}`;
+      studioAccess.stream(req,res);
+      const endpointUri = `/messages/${req.studioToken}`;
       res.write(`event: endpoint\ndata: ${endpointUri}\n\n`);
 
       req.on('close', () => {});
@@ -313,13 +314,13 @@ class ServerManager {
                 children: await buildTree(itemFull, depth + 1)
               });
             } else {
-              let size = 0;
-              try { size = (await fs.promises.stat(itemFull)).size; } catch {}
+              let size = 0, modified = 0;
+              try { const st=await fs.promises.stat(itemFull); size=st.size; modified=st.mtimeMs; } catch {}
               nodes.push({
                 name: item.name,
                 path: relPath,
                 isDirectory: false,
-                size
+                size, modified
               });
             }
           }
@@ -350,6 +351,7 @@ class ServerManager {
         res.json({
           path: relPath,
           size: stat.size,
+          version:require('crypto').createHash('sha256').update(content).digest('hex'),
           modified: stat.mtime,
           content
         });
@@ -366,9 +368,13 @@ class ServerManager {
 
       try {
         const resolved = workspaceManager.resolvePath(relPath);
+        if(req.body.version && (!fs.existsSync(resolved)||require('crypto').createHash('sha256').update(fs.readFileSync(resolved)).digest('hex')!==req.body.version)){
+          return res.status(409).json({error:'File changed on disk. Copy your edits and reopen the file before saving.'});
+        }
+        if (fs.existsSync(resolved) && !require('./backups').snapshot(resolved,relPath,'Editor save')) throw Error('Backup failed before saving');
         fs.writeFileSync(resolved, content, 'utf8');
         workspaceManager.notifyChanged();
-        res.json({ success: true, path: relPath });
+        res.json({ success: true, path: relPath,version:require('crypto').createHash('sha256').update(content).digest('hex') });
       } catch (err) {
         res.status(500).json({ error: err.message });
       }
@@ -403,6 +409,7 @@ class ServerManager {
   }
 
   async stop() {
+    desktop.live.close();
     if (this.server) {
       return new Promise((resolve) => {
         this.server.close(resolve);

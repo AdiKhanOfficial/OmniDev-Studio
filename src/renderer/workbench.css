@@ -1,0 +1,331 @@
+/* Workbench uses the same tokens as the editor. */
+:root[data-theme='oled'] {
+  --bg-app: #000;
+  --bg-editor: #000;
+  --bg-header: #060707;
+  --bg-sidebar: #090a0b;
+  --bg-panel: #060707;
+  --bg-statusbar: #000;
+  --bg-hover: #182322;
+  --bg-card: #111617;
+  --border: #293536;
+  --brand-accent: #60edc7;
+  --text-bright: white;
+  --text-main: #eceff2;
+  --text-muted: #b3c0c2;
+}
+.workbench,
+.wb-entry,
+.wb-db {
+  font: 14px var(--font-main);
+  color: var(--text-main);
+}
+.workbench {
+  margin: auto;
+  width: min(1120px, 95vw);
+  height: min(790px, 91vh);
+  padding: 0;
+  background: var(--bg-editor);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  box-shadow: 0 24px 90px #0008;
+}
+.workbench[open] {
+  display: grid;
+  grid-template-columns: 205px minmax(0, 1fr);
+}
+.workbench::backdrop {
+  background: #05090daa;
+  backdrop-filter: blur(5px);
+}
+.workbench nav {
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border);
+  padding: 17px 12px;
+  overflow: auto;
+}
+.workbench nav strong {
+  display: block;
+  font-size: 17px;
+  padding: 9px 11px 24px;
+}
+.workbench button,
+.wb-entry,
+.wb-db button {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text-main);
+  padding: 9px 13px;
+  cursor: pointer;
+  font: 550 13px var(--font-main);
+  overflow-wrap: anywhere;
+}
+.workbench nav button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 11px;
+  background: none;
+  border-color: transparent;
+  margin-bottom: 4px;
+}
+.workbench button:hover,
+.wb-entry:hover,
+.wb-db button:hover,
+.workbench button.selected {
+  background: color-mix(in srgb, var(--brand-accent) 14%, var(--bg-editor));
+  color: var(--brand-accent);
+}
+.workbench button.primary {
+  background: var(--brand-accent);
+  color: #10181b;
+}
+.workbench .danger,
+.wb-error,
+.workbench .minus {
+  color: var(--red);
+}
+.workbench .plus {
+  color: var(--green);
+}
+.workbench section,
+.wb-main,
+.wb-page {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.wb-main {
+  flex: 1;
+}
+.wb-main > .wb-line {
+  padding: 17px 24px;
+  border-bottom: 1px solid var(--border);
+  justify-content: space-between;
+  margin: 0;
+}
+.workbench h2 {
+  font-size: 23px;
+  letter-spacing: -0.5px;
+}
+.workbench h3 {
+  font-size: 16px;
+  margin: 12px 0 3px;
+}
+.wb-page {
+  padding: 22px 24px;
+  gap: 11px;
+  overflow: auto;
+}
+.wb-page > * {
+  flex-shrink: 0;
+}
+.wb-page > button {
+  text-align: left;
+}
+.wb-line {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 5px 0;
+}
+.wb-line .wb-grow {
+  flex: 1;
+  min-width: 110px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.wb-line small,
+.wb-note,
+.wb-stats {
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+.workbench :is(input:not([type='checkbox']), select, textarea),
+.wb-db select {
+  min-width: 0;
+  max-width: 100%;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border);
+  color: inherit;
+  padding: 9px 11px;
+  border-radius: 7px;
+  font: 14px var(--font-main);
+}
+.workbench .wb-line input:not([type='checkbox']) {
+  flex: 1;
+  min-width: 105px;
+}
+.workbench textarea {
+  min-height: 85px;
+  font: 13px var(--font-code);
+  resize: vertical;
+}
+.workbench :focus-visible {
+  outline: 2px solid var(--brand-accent);
+}
+.workbench pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  background: var(--bg-sidebar);
+  font: 13px/1.65 var(--font-code);
+  padding: 16px;
+  border-radius: 9px;
+  max-height: 42vh;
+}
+.workbench pre.wb-console {
+  height: 50vh;
+  max-height: none;
+}
+.workbench img {
+  max-width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+  align-self: center;
+}
+.workbench iframe {
+  border: none;
+  height: 62vh;
+  width: 100%;
+}
+.workbench article {
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+  padding: 20px;
+}
+.workbench article * {
+  margin-block: 8px;
+}
+.wb-error:not(:empty) {
+  padding: 10px 24px;
+  overflow: auto;
+  max-height: 90px;
+}
+.workbench.wb-ask[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(470px, 90vw);
+  height: auto;
+  padding: 24px;
+}
+.wb-db select {
+  max-width: 162px;
+}
+.wb-entry,
+.wb-db button {
+  padding: 6px 9px;
+  font-size: 12px;
+  -webkit-app-region: no-drag;
+}
+.wb-stats {
+  font-size: 11px;
+}
+#studio-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  color: var(--brand-accent);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+#studio-info span {
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-card);
+  margin-top: 9px;
+}
+.wb-editors {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+.wb-editors > * {
+  flex: 1;
+  min-width: 0;
+  border-left: 1px solid var(--border);
+}
+.tab-item.dirty:before {
+  content: '●';
+  color: var(--brand-accent);
+}
+#code-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+#studio-split {
+  margin-right: 12px;
+}
+.wb-focus :is(#sidebar-panel, #sidebar-resizer, .activity-rail, #bottom-panel, #panel-resizer),
+.wb-hide :is(#sidebar-panel, #sidebar-resizer) {
+  display: none !important;
+}
+.wb-right #sidebar-panel {
+  order: 3;
+  border-left: 1px solid var(--border);
+}
+.wb-right #sidebar-resizer {
+  order: 2;
+}
+@media (max-width: 1390px) {
+  .wb-stats,
+  #btn-hdr-connect-guide {
+    display: none;
+  }
+}
+@media (max-width: 1150px) {
+  .workbench[open] {
+    grid-template-columns: 170px minmax(0, 1fr);
+  }
+  .header-right #btn-theme,
+  #studio-shell {
+    display: none;
+  }
+  .activity-rail {
+    padding-block: 6px;
+  }
+  .rail-top,
+  .rail-bottom {
+    gap: 3px;
+  }
+  .rail-icon {
+    min-height: 32px;
+  }
+}
+
+.wb-top #bottom-panel {
+  order: -3;
+}
+.wb-top #panel-resizer {
+  order: -2;
+}
+.tree-row[data-change]:not([data-change=''])::after {
+  content: attr(data-change);
+  margin-left: auto;
+  color: var(--amber);
+  padding-right: 9px;
+  font: 600 11px var(--font-code);
+}
+.tree-row[data-change='??']::after {
+  color: var(--green);
+}
+#pane-db .wb-line select {
+  max-width: 150px;
+  background: var(--bg-card);
+  color: var(--text-main);
+  border: 1px solid var(--border);
+  padding: 5px;
+}
+@media (max-height: 750px) {
+  #studio-info {
+    display: none;
+  }
+}

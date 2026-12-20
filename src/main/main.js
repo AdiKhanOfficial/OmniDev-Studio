@@ -100,6 +100,8 @@ function createWindow() {
     autoHideMenuBar: true
   });
 
+  mainWindow.webContents.on('will-navigate', e => e.preventDefault());
+  mainWindow.webContents.setWindowOpenHandler(() => ({action:'deny'}));
   mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
 
   mainWindow.on('maximize', () => {
@@ -187,14 +189,17 @@ function createTray() {
 }
 
 app.whenReady().then(async () => {
+  require('./workbench').install(()=>mainWindow);
   createWindow();
   createTray();
 
   // Load active project workspace
   const activeProj = projectsManager.getActive();
   if (activeProj && activeProj.path) {
+    if (workspaceManager.getWorkspace() !== (activeProj.path)) require('./workbench').stop();
     workspaceManager.setWorkspace(activeProj.path);
   } else {
+    if (workspaceManager.getWorkspace() !== (process.cwd())) require('./workbench').stop();
     workspaceManager.setWorkspace(process.cwd());
   }
 
@@ -434,6 +439,7 @@ ipcMain.handle('list-projects', () => {
 
 ipcMain.handle('create-project', (event, projectData) => {
   const newProj = projectsManager.create(projectData);
+  if (workspaceManager.getWorkspace() !== (newProj.path)) require('./workbench').stop();
   workspaceManager.setWorkspace(newProj.path);
   return {
     project: newProj,
@@ -445,6 +451,7 @@ ipcMain.handle('create-project', (event, projectData) => {
 ipcMain.handle('update-project', (event, { id, updates }) => {
   const updated = projectsManager.update(id, updates);
   if (projectsManager.activeProjectId === id) {
+    if (workspaceManager.getWorkspace() !== (updated.path)) require('./workbench').stop();
     workspaceManager.setWorkspace(updated.path);
   }
   return updated;
@@ -454,6 +461,7 @@ ipcMain.handle('delete-project', (event, id) => {
   const success = projectsManager.delete(id);
   const activeProj = projectsManager.getActive();
   if (activeProj) {
+    if (workspaceManager.getWorkspace() !== (activeProj.path)) require('./workbench').stop();
     workspaceManager.setWorkspace(activeProj.path);
   }
   return { success, activeProject: activeProj };
@@ -461,6 +469,7 @@ ipcMain.handle('delete-project', (event, id) => {
 
 ipcMain.handle('set-active-project', (event, id) => {
   const active = projectsManager.setActive(id);
+  if (workspaceManager.getWorkspace() !== (active?.path || process.cwd())) require('./workbench').stop();
   workspaceManager.setWorkspace(active?.path || process.cwd());
   return {
     activeProject: active,
@@ -488,7 +497,7 @@ ipcMain.handle('update-settings', async (event, updates) => {
   for (const key of ['ngrokAuthToken', 'ngrokStaticDomain']) {
     if (typeof updates[key] === 'string') allowed[key] = updates[key].trim();
   }
-  for (const key of ['soundEnabled', 'allowEscape']) {
+  for (const key of ['soundEnabled', 'allowEscape', 'allowDesktopControl']) {
     if (typeof updates[key] === 'boolean') allowed[key] = updates[key];
   }
   if (['dark', 'light', 'midnight', 'ocean'].includes(updates.theme)) allowed.theme = updates.theme;

@@ -15,7 +15,9 @@
     "build:obfuscated": "omni-obfuscator build",
     "build:obfuscated:light": "omni-obfuscator build --mode light",
     "build:obfuscated:medium": "omni-obfuscator build --mode medium",
-    "build:obfuscated:high": "omni-obfuscator build --mode high"
+    "build:obfuscated:high": "omni-obfuscator build --mode high",
+    "test:studio": "node scripts/studio-test.cjs && node scripts/studio-mcp-test.cjs && electron scripts/studio-render-test.cjs",
+    "test:maria": "node scripts/studio-maria-test.cjs"
   },
   "keywords": [
     "mcp",
@@ -29,17 +31,27 @@
   "license": "MIT",
   "dependencies": {
     "@ngrok/ngrok": "^1.8.0",
+    "adm-zip": "^0.5.18",
     "codemirror": "^5.65.16",
     "cors": "^2.8.6",
+    "cron-parser": "^5.10.7",
+    "diff": "^8.0.4",
+    "dompurify": "^3.5.1",
+    "electron-updater": "^6.8.11",
+    "exceljs": "^4.4.0",
     "express": "^5.3.0",
+    "marked": "^15.0.12",
+    "mysql2": "^3.26.6",
     "puppeteer": "^25.18.1",
+    "qrcode": "^1.5.4",
     "sql.js": "^1.16.0",
     "uuid": "^14.0.3"
   },
   "devDependencies": {
     "electron": "^45.3.4",
     "electron-builder": "26.8.1",
-    "omni-obfuscator": "^2.0.0"
+    "omni-obfuscator": "^2.0.0",
+    "prettier": "^3.10.3"
   },
   "build": {
     "appId": "com.omnidev.studio",
@@ -75,6 +87,13 @@
     "portable": {
       "artifactName": "OmniDev Studio Portable ${version}.${ext}",
       "useZip": true
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "AdiKhanOfficial",
+        "repo": "OmniDev-Studio"
+      }
+    ]
   }
 }

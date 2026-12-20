@@ -12,6 +12,8 @@
   
   <!-- App Stylesheet -->
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="workbench.css">
 </head>
 <body>
   <div class="studio-app">
@@ -103,7 +105,7 @@
     <div class="studio-body">
       <!-- 1. Left Activity Rail -->
       <aside class="activity-rail">
-        <div class="rail-top">
+        <div class="rail-top"><button class="rail-icon" id="studio-home" title="Home"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10L12 3L21 10V21H15V14H9V21H3Z"/></svg></button>
           <button class="rail-icon active" data-pane="pane-explorer" title="Files Explorer">
             <svg class="icon-svg" viewBox="0 0 16 16" width="20" height="20">
               <path d="M14.5 3H7.71l-.85-.85A1.5 1.5 0 0 0 5.8 1.71H1.5A1.5 1.5 0 0 0 0 3.21v9.58A1.5 1.5 0 0 0 1.5 14.3h13a1.5 1.5 0 0 0 1.5-1.5V4.5a1.5 1.5 0 0 0-1.5-1.5z" fill="currentColor"/>
@@ -174,7 +176,7 @@
         <!-- Pane 1: File Explorer & Environment Notes -->
         <div class="sidebar-view active" id="pane-explorer">
           <div class="view-header">
-            <span class="view-title">EXPLORER</span>
+            <span class="view-title">Explorer</span>
             <div class="view-actions">
               <button class="action-btn" id="btn-new-workspace-side" title="Create New Project Workspace">
                 <svg class="icon-svg" viewBox="0 0 16 16" width="13" height="13"><path d="M8 2a.75.75 0 0 1 .75.75v4.5h4.5a.75.75 0 0 1 0 1.5h-4.5v4.5a.75.75 0 0 1-1.5 0v-4.5h-4.5a.75.75 0 0 1 0-1.5h4.5v-4.5A.75.75 0 0 1 8 2z" fill="currentColor"/></svg>
@@ -202,7 +204,7 @@
           <!-- Developer Environment Notes Accordion -->
           <div class="accordion-section notes-section" id="explorer-notes" hidden>
             <div class="notes-heading">
-              <button type="button" class="accordion-header" id="acc-hdr-notes" aria-expanded="true" aria-controls="sb-notes-content-box"><svg class="disclosure-icon" width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="accordion-label">ENVIRONMENT &amp; DEVELOPER NOTES</span></button>
+              <button type="button" class="accordion-header" id="acc-hdr-notes" aria-expanded="true" aria-controls="sb-notes-content-box"><svg class="disclosure-icon" width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="accordion-label">Project notes</span></button>
               <button class="btn-icon-link" id="btn-trigger-edit-notes" title="Edit Developer Notes">✏️</button>
             </div>
             <div class="notes-content-box" id="sb-notes-content-box">
@@ -216,7 +218,7 @@
         <!-- Pane 2: Live AI Activity & Background Jobs -->
         <div class="sidebar-view" id="pane-activity">
           <div class="view-header">
-            <span class="view-title">LIVE AI ACTIVITY &amp; JOBS</span>
+            <span class="view-title">Live activity</span>
             <button class="action-btn" id="btn-clear-activity-feed" title="Clear Feed">
               <svg class="icon-svg" viewBox="0 0 16 16" width="13" height="13"><path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z" fill="currentColor"/><path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1h2.5a1 1 0 0 1 1 1v1zM4.118 4L4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118zM2.5 3h11V2h-11v1z" fill="currentColor"/></svg>
             </button>
@@ -225,7 +227,7 @@
           <!-- Section A: Running Processes / Background Jobs (resizable) -->
           <div class="activity-section-block" id="activity-section-jobs" style="height: 180px; min-height: 60px;">
             <div class="activity-block-hdr">
-              <span>ACTIVE &amp; BACKGROUND TASKS</span>
+              <span>Active tasks</span>
               <span class="badge-count" id="jobs-active-badge">0</span>
             </div>
             <div class="jobs-mini-list" id="jobs-mini-list">
@@ -239,7 +241,7 @@
           <!-- Section B: Live AI Tools History (takes remaining space) -->
           <div class="activity-section-block flex-1" id="activity-section-tools">
             <div class="activity-block-hdr">
-              <span>TOOL INVOCATIONS (CLICK TO INSPECT)</span>
+              <span>Tool calls</span>
             </div>
             <div class="activity-feed-scroll" id="activity-feed-scroll">
               <div class="empty-placeholder">Waiting for AI tool calls...</div>
@@ -250,7 +252,7 @@
         <!-- Pane 3: Skills & Plugins -->
         <div class="sidebar-view" id="pane-skills">
           <div class="view-header">
-            <span class="view-title">SKILLS &amp; PLUGINS</span>
+            <span class="view-title">Skills &amp; plugins</span>
             <div class="view-actions">
               <button class="action-btn" id="btn-new-skill" title="Create a new skill">
                 <svg class="icon-svg" viewBox="0 0 16 16" width="13" height="13"><path d="M8 2a.75.75 0 0 1 .75.75v4.5h4.5a.75.75 0 0 1 0 1.5h-4.5v4.5a.75.75 0 0 1-1.5 0v-4.5h-4.5a.75.75 0 0 1 0-1.5h4.5v-4.5A.75.75 0 0 1 8 2z" fill="currentColor"/></svg>
@@ -287,7 +289,7 @@
         <!-- Pane: Reverse Engineering Tools -->
         <div class="sidebar-view" id="pane-re">
           <div class="view-header">
-            <span class="view-title">REVERSE ENGINEERING</span>
+            <span class="view-title">Reverse engineering</span>
             <div class="view-actions">
               <button class="action-btn" id="btn-re-refresh" title="Re-scan installed tools">
                 <svg class="icon-svg" viewBox="0 0 16 16" width="13" height="13"><path d="M13.65 2.35A8 8 0 1 0 16 8h-1.5a6.5 6.5 0 1 1-1.9-4.6l-2.1 2.1h5.5V0l-2.35 2.35z" fill="currentColor"/></svg>
@@ -307,7 +309,7 @@
         <!-- Pane 4: Tools Catalog & Permission Matrix -->
         <div class="sidebar-view" id="pane-tools">
           <div class="view-header">
-            <span class="view-title">TOOLS &amp; PERMISSIONS</span>
+            <span class="view-title">Tools &amp; permissions</span>
             <span class="badge-count" id="tools-count-badge">0</span>
           </div>
           <div class="tools-search-wrap">
@@ -321,7 +323,7 @@
         <!-- Pane 5: Audit History -->
         <div class="sidebar-view" id="pane-history">
           <div class="view-header">
-            <span class="view-title">AUDIT HISTORY</span>
+            <span class="view-title">Audit history</span>
             <div class="view-actions">
               <button class="action-btn" id="btn-refresh-audit" title="Refresh">
                 <svg class="icon-svg" viewBox="0 0 16 16" width="13" height="13"><path d="M13.65 2.35A8 8 0 1 0 16 8h-1.5a6.5 6.5 0 1 1-1.9-4.6l-2.1 2.1h5.5V0l-2.35 2.35z" fill="currentColor"/></svg>
@@ -339,7 +341,7 @@
         <!-- Pane: Checkpoints -->
         <div class="sidebar-view" id="pane-checkpoints">
           <div class="view-header">
-            <span class="view-title">CHECKPOINTS</span>
+            <span class="view-title">Checkpoints</span>
             <div class="view-actions">
               <span class="badge-count" id="cp-count-badge">0</span>
               <button class="action-btn" id="btn-cp-refresh" title="Refresh">
@@ -360,7 +362,7 @@
         <!-- Pane 6: Live Preview -->
         <div class="sidebar-view" id="pane-preview">
           <div class="view-header">
-            <span class="view-title">LIVE PREVIEW</span>
+            <span class="view-title">Live preview</span>
             <div class="view-actions">
               <button class="action-btn" id="btn-preview-detect" title="Detect running dev servers">
                 <svg class="icon-svg" viewBox="0 0 16 16" width="13" height="13"><path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 3a5 5 0 1 1 0 10A5 5 0 0 1 8 3zm0 2.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" fill="currentColor"/></svg>
@@ -406,7 +408,7 @@
         <!-- Pane 7: Database Browser -->
         <div class="sidebar-view" id="pane-db">
           <div class="view-header">
-            <span class="view-title">DATABASE BROWSER</span>
+            <span class="view-title">Database browser</span>
             <button class="action-btn" id="btn-db-connect" title="Re-scan this project for databases">
               <svg class="icon-svg" viewBox="0 0 16 16" width="13" height="13"><path d="M13.65 2.35A8 8 0 1 0 16 8h-1.5a6.5 6.5 0 1 1-1.9-4.6l-2.1 2.1h5.5V0l-2.35 2.35z" fill="currentColor"/></svg>
             </button>
@@ -456,48 +458,21 @@
         <div class="editor-viewport">
           <!-- View A: Blank Canvas (Shown after project open/create) -->
           <div class="viewport-screen active" id="screen-blank">
-            <div class="blank-watermark">
-              <img class="watermark-logo" src="../../assets/logo.svg" alt="">
-              <div class="watermark-title" id="blank-workspace-title">OmniDev Studio</div>
-              <div class="watermark-sub" id="blank-workspace-path">Workspace ready. Open a file or start chatting with ChatGPT.</div>
-            </div>
+            <div class="workspace-hub">
+<header><small>WORKSPACE</small><h1 id="blank-workspace-title"></h1><p id="blank-workspace-path"></p>
+<button id="studio-info" title="Project overview"></button><div class="hub-buttons"><button id="hub-command"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 6L10 12L4 18M13 18H21"/></svg>Commands <kbd>Ctrl K</kbd></button><button id="hub-notes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 20L5 15L17 3L21 7L9 19ZM14 6L18 10"/></svg>Project notes</button><button id="hub-recent"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10A9 9 0 1 1 4 17M3 4V10H9M12 7V12L16 14"/></svg>Recent workspaces</button></div></header>
+<div class="hub-columns"><section><div class="hub-heading"><h2>Project files <small id="hub-count"></small></h2><button id="hub-refresh" title="Refresh files"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M20 9A8 8 0 1 0 20 15M20 3V9H14"/></svg></button></div>
+<input type="search" placeholder="Find a file by name or path" aria-label="Find project files" id="hub-search"><div id="hub-files"></div></section>
+<section><h2>Workspace tools</h2><button data-hub="preview"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 4H22V18H2ZM8 22H16M12 18V22M2 9H22"/></svg><span>Live preview<small>View your local app</small></span>›</button><button data-hub="db"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 6A9 4 0 1 0 21 6A9 4 0 1 0 3 6M3 6V18C3 23 21 23 21 18V6M3 12C3 17 21 17 21 12"/></svg><span>Database<small>Browse tables and data</small></span>›</button><button data-hub="checkpoints"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 10A9 9 0 1 1 4 17M3 4V10H9M12 7V12L16 14"/></svg><span>Checkpoints<small>Manage restore points</small></span>›</button><button data-hub="activity"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 12H7L10 3L14 21L17 12H22"/></svg><span>Live activity<small>Inspect jobs and tool calls</small></span>›</button></section></div></div>
           </div>
 
           <!-- View B: Welcome Screen (Only when user explicitly visits or has no projects) -->
           <div class="viewport-screen" id="screen-welcome">
             <div class="welcome-hero">
               <div class="hero-left">
-                <img class="hero-logo" src="../../assets/logo.svg" alt="">
-                <h2>OmniDev Studio</h2>
-                <p class="hero-sub">Edit local files and inspect AI activity in one workspace.</p>
-
-                <div class="hero-actions-list">
-                  <div class="hero-action-card" id="btn-w-new-proj">
-                    <span class="action-icon">📁</span>
-                    <div class="action-meta">
-                      <strong>New Workspace / Project...</strong>
-                      <span>Setup a project with custom localhost URL &amp; database notes</span>
-                    </div>
-                  </div>
-                  <div class="hero-action-card" id="btn-w-open-folder">
-                    <span class="action-icon">📂</span>
-                    <div class="action-meta">
-                      <strong>Open Existing Folder...</strong>
-                      <span>Select any directory on your computer</span>
-                    </div>
-                  </div>
-                  <div class="hero-action-card" id="btn-w-connect-mcp">
-                    <span class="action-icon">⚡</span>
-                    <div class="action-meta">
-                      <strong>Connect an MCP client</strong>
-                      <span>Set up a local or public connection</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
+                <button id="recent-back" hidden>&larr; Workspace home</button><h2>Welcome back</h2><p class="hero-sub">Open a workspace, edit files and follow AI activity.</p><div class="hero-actions-list"><button class="hero-action-card" id="btn-w-new-proj"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4V20M4 12H20"/></svg>New workspace</button><button class="hero-action-card" id="btn-w-open-folder"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6Q2 4 4 4H9L12 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18Z"/></svg>Open folder</button><button class="hero-action-card" id="btn-w-connect-mcp"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2L3 14H11L10 22L21 10H13Z"/></svg>Connect MCP</button></div></div>
               <div class="hero-right">
-                <h3>Recent Workspaces</h3>
+                <div class="recent-heading"><h3>Recent workspaces</h3><input type="search" id="workspace-search" aria-label="Search workspaces" placeholder="Search workspaces..."></div>
                 <div class="recent-workspaces-scroll" id="recent-workspaces-scroll">
                   <!-- Populated by JS -->
                 </div>
@@ -509,10 +484,10 @@
           <div class="viewport-screen" id="screen-code-editor">
             <div class="code-editor-topbar">
               <div class="file-path-indicator" id="code-file-name">index.php</div>
-              <button class="btn btn-xs btn-primary" id="btn-save-code-file">Save (Ctrl+S)</button>
+              <button class="wb-entry" id="studio-split">Split view</button><button class="btn btn-xs btn-primary" id="btn-save-code-file">Save (Ctrl+S)</button>
             </div>
             <!-- CodeMirror mounts here -->
-            <div class="codemirror-wrapper" id="codemirror-wrapper"></div>
+            <div class="wb-editors"><div class="codemirror-wrapper" id="codemirror-wrapper"></div><div id="studio-side" hidden></div></div>
           </div>
 
           <!-- View D: Live AI Activity & Process Inspector (User Requirement #3 & #4) -->
@@ -557,7 +532,7 @@
         <!-- 4. Bottom Resizable Terminal / Output Panel -->
         <section class="bottom-panel" id="bottom-panel">
           <div class="panel-header-rail">
-            <div class="panel-tabs">
+            <div class="panel-tabs"><button class="wb-entry" id="studio-shell" title="Open terminal sessions">+ Shell</button>
               <button class="p-tab active" data-panel="tab-terminal">Terminal</button>
               <button class="p-tab" data-panel="tab-execution-log">AI Execution Log</button>
               <button class="p-tab" data-panel="tab-server-output">Server Output</button>
@@ -699,23 +674,23 @@
           <button class="dialog-close" id="btn-close-settings" aria-label="Close settings">&times;</button>
         </div>
         <div class="settings-layout">
-          <nav class="settings-nav" aria-label="Settings sections">
-            <button type="button" data-settings-section="tunnel"><span aria-hidden="true">⌁</span> MCP Tunnel</button>
-            <button type="button" data-settings-section="safety"><span aria-hidden="true">◇</span> Safety &amp; Permissions</button>
-            <button type="button" data-settings-section="plugins"><span aria-hidden="true">✧</span> Custom Skills &amp; Plugins</button>
-            <button type="button" data-settings-section="automation"><span aria-hidden="true">⟳</span> Automation &amp; Safety</button>
+          <nav class="settings-nav" aria-label="Settings sections"><h2>Settings</h2>
+            <button type="button" data-settings-section="tunnel"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg> MCP Tunnel</button>
+            <button type="button" data-settings-section="safety"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L21 6V12Q21 18 12 22Q3 18 3 12V6Z"/></svg> Safety &amp; Permissions</button>
+            <button type="button" data-settings-section="plugins"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5H10V2H14V5H20V11H23V15H20V21H4Z"/></svg> Custom Skills &amp; Plugins</button>
+            <button type="button" data-settings-section="automation"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 9A8 8 0 1 0 20 15M20 3V9H14"/></svg> Automation &amp; Safety</button>
           </nav>
           <div class="settings-content">
             <section id="settings-tunnel" class="settings-page">
-              <h2>MCP Tunnel</h2>
+              <h2>MCP Tunnel <small id="connection-state"></small></h2>
               <div class="form-group">
                 <label for="set-tunnel-type">Connection type</label>
                 <select class="dark-select" id="set-tunnel-type"><option value="local">Local · This computer</option><option value="ngrok">ngrok · Public HTTPS</option></select>
               </div>
               <div id="settings-ngrok-fields" hidden>
-                <div class="form-group"><label for="set-ngrok-token">ngrok authtoken</label><input type="password" class="dark-input" id="set-ngrok-token" autocomplete="off"></div>
+                <div class="form-group"><label for="set-ngrok-token">ngrok authtoken</label><div class="input-with-action"><input type="password" class="dark-input" id="set-ngrok-token" autocomplete="off"><button type="button" class="btn btn-secondary" aria-label="Reveal ngrok authtoken" aria-pressed="false" id="toggle-ngrok-token"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
                 <div class="form-group"><label for="set-ngrok-domain">Static domain (optional)</label><input type="text" class="dark-input" id="set-ngrok-domain" placeholder="your-domain.ngrok-free.app"></div>
-                <button type="button" class="btn btn-xs btn-outline" id="btn-reconnect-tunnel">Reconnect saved tunnel</button>
+                <button type="button" class="btn btn-xs btn-outline" id="btn-reconnect-tunnel">Reconnect</button>
               </div>
               <div class="form-group settings-endpoint">
                 <label for="settings-mcp-url">MCP endpoint</label>
@@ -737,7 +712,7 @@
                 <p class="form-hint" id="settings-client-status" role="status"></p>
               </div>
               <div id="settings-remote-guides" hidden>
-                <h3>Connect with a public URL</h3>
+                <h3>Client setup</h3>
                 <p class="form-hint">Keep the HTTPS endpoint private because it contains your access token.</p>
                 <details class="settings-guide"><summary>ChatGPT</summary><p>In ChatGPT on the web, go to Plugins → Add custom MCP server. Select Server URL, paste the endpoint, choose No authentication for this tokenized URL, and create the plugin. Your workspace policy may restrict access.</p><button class="btn btn-xs btn-outline" data-mcp-doc="chatgpt">Official instructions</button></details>
                 <details class="settings-guide"><summary>Claude</summary><p>Open Customize → Connectors → Add custom connector, then paste the endpoint. In Claude Code, run <code>claude mcp add --transport http omnidev_studio &lt;URL&gt;</code>.</p><button class="btn btn-xs btn-outline" data-mcp-doc="claude">Official instructions</button></details>
@@ -753,6 +728,8 @@
               </div>
               <label class="chk-label"><input type="checkbox" id="set-chk-sandbox"> Restrict supported file tools to the active workspace</label>
               <p class="form-hint">Terminal commands and plugins run with the desktop app’s permissions.</p>
+              <label class="chk-label"><input type="checkbox" id="set-chk-desktop"> Allow desktop control without prompt</label>
+              <p class="form-hint">When enabled, screen sharing starts instantly when AI requests it. The sharing pill still appears at the top of your screen.</p>
               <div class="settings-row"><label class="chk-label"><input type="checkbox" id="set-chk-sound"> Play an approval chime</label><button class="btn btn-xs btn-outline" id="btn-test-chime">Test chime</button></div>
               <div class="settings-row"><div><strong>Session approvals</strong><p class="form-hint">Clear tools you previously allowed for this session.</p></div><button class="btn btn-xs btn-outline" id="btn-clear-approvals">Clear approvals</button></div>
               <div class="form-group">
@@ -807,16 +784,16 @@
               <p class="form-hint">Run a tool automatically on an interval or when files change.</p>
               <div class="settings-row trigger-form">
                 <input type="text" class="dark-input" id="trg-name" placeholder="Name">
-                <select class="dark-select" id="trg-type"><option value="interval">Interval</option><option value="file-change">On file change</option></select>
+                <select class="dark-select" id="trg-type"><option value="interval">Interval</option><option value="cron">Cron</option><option value="file-change">On file change</option></select>
                 <input type="text" class="dark-input" id="trg-tool" placeholder="tool name e.g. run_tests">
                 <input type="number" class="dark-input" id="trg-mins" placeholder="mins" value="10" style="max-width:90px;">
                 <button class="btn btn-xs btn-primary" id="btn-trg-add">Add</button>
               </div>
-              <div id="trg-list" class="auto-list"></div>
+              <input id="trg-cron" class="dark-input" hidden placeholder="Minute hour day month weekday · e.g. 0 9 * * 1-5"><div id="trg-list" class="auto-list"></div>
             </section>
           </div>
         </div>
-        <div class="dialog-footer"><button class="btn btn-secondary" id="btn-cancel-settings">Close</button><button class="btn btn-primary" id="btn-save-settings">Save settings</button></div>
+        <div class="dialog-footer"><button class="btn btn-secondary" id="btn-cancel-settings">Cancel</button><button class="btn btn-primary" id="btn-save-settings">Save changes</button></div>
       </div>
     </div>
 
@@ -922,5 +899,6 @@
   <script src="../../node_modules/codemirror/mode/sql/sql.js"></script>
   <script src="sound.js"></script>
   <script src="app.js"></script>
+  <script src="workbench.js"></script>
 </body>
 </html>

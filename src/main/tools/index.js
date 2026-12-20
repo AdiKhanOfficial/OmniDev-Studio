@@ -986,6 +986,9 @@ class ToolRegistry extends EventEmitter {
 
     const startTime = Date.now();
 
+    const studio = require('../studio-access');
+    const requestedRoot = studio.root();
+    studio.guard(name,params);
     // Permission check
     const permission = await permissionsManager.requestApproval({
       tool: name,
@@ -1007,6 +1010,8 @@ class ToolRegistry extends EventEmitter {
     }
 
     try {
+      if (studio.root() !== requestedRoot) throw Error('Workspace changed during approval');
+      const tracked = studio.before(name,params);
       // Global safety net: no async tool can hang the server forever.
       // (External tools have their own shorter timeouts; this catches stuck
       // handlers and misbehaving plugins.)
@@ -1022,6 +1027,7 @@ class ToolRegistry extends EventEmitter {
         Promise.resolve(tool.handler(params)),
         timeoutGuard
       ]).finally(() => clearTimeout(timeoutHandle));
+      studio.after(tracked,name);
       const executionRecord = {
         tool: name,
         params,

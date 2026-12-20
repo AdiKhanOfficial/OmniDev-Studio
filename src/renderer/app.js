@@ -140,6 +140,7 @@ const btnRegenTokenSettings = document.getElementById('btn-regen-token-settings'
 const setPermMode = document.getElementById('set-perm-mode');
 const setChkSound = document.getElementById('set-chk-sound');
 const setChkSandbox = document.getElementById('set-chk-sandbox');
+const setChkDesktop = document.getElementById('set-chk-desktop');
 const btnTestChime = document.getElementById('btn-test-chime');
 
 const setTunnelType = document.getElementById('set-tunnel-type');
@@ -185,7 +186,7 @@ function initCodeMirror() {
 // 2. Initial Application Data Loading
 // ========================================================
 async function init() {
-  applyTheme(localStorage.getItem('omnidev-theme'));
+  applyTheme(localStorage.getItem('omnidev-theme') || 'graphite');
   initResizers();
 
   const data = await ipcRenderer.invoke('get-app-state');
@@ -218,6 +219,21 @@ async function init() {
 // 3. Viewport Screen Switching (Blank / Welcome / Editor / Inspector)
 // ========================================================
 function showScreen(screenId) {
+  const landing = screenId === 'screen-welcome' && !state.activeProject;
+  const entering = screenWelcome.classList.contains('landing');
+  screenWelcome.classList.toggle('landing', landing);
+  const home = document.getElementById('studio-home');
+  home.title = state.activeProject ? 'Workspace home' : 'Home';
+  if (landing || screenId === 'screen-blank') home.setAttribute('aria-current', 'page');
+  else home.removeAttribute('aria-current');
+  document.getElementById('recent-back').hidden = !state.activeProject;
+  document.querySelector('.hero-left h2').textContent = state.activeProject ? 'Workspaces' : 'Welcome back';
+  if (screenId === 'screen-blank' && entering && document.querySelector('#pane-activity.active')) {
+    document.querySelector('.rail-icon[data-pane="pane-explorer"]').click();
+  }
+  if (landing && !entering) {
+    document.querySelector('.rail-icon[data-pane="pane-activity"]').click();
+  }
   document.querySelectorAll('.viewport-screen').forEach(s => s.classList.remove('active'));
   const target = document.getElementById(screenId);
   if (target) {
@@ -252,6 +268,7 @@ function updateProjectUI() {
   btnRefreshTree.disabled = !project;
   if (explorerProject !== project?.id) {
     explorerProject = project?.id;
+    desk.reset();
     state.currentFile = null;
     state.currentlyInspecting = null;
     editorTabsRail.replaceChildren();
@@ -268,7 +285,7 @@ function updateProjectUI() {
   sbRootType.textContent = state.activeProject.type || 'Workspace';
   sbActiveWsPath.textContent = state.activeProject.path;
 
-  const notes = state.activeProject.notes || 'No environment notes configured yet. Click ✏️ to add localhost URL, XAMPP port, MySQL credentials.';
+  const notes = state.activeProject.notes || 'Add project notes, setup instructions or local URLs.';
   sbNotesText.textContent = notes;
 
   blankWorkspaceTitle.textContent = state.activeProject.name;
@@ -278,7 +295,7 @@ function updateProjectUI() {
 
 function updateTunnelUI() {
   const local = state.settings.tunnelType === 'local';
-  hdrMcpUrlDisplay.textContent = local ? 'Local' : (state.tunnel?.url || 'ngrok offline');
+  hdrMcpUrlDisplay.textContent = local ? 'Local' : (state.tunnel?.status === 'connected' ? 'Connected' : state.tunnel?.status || 'Offline');
   document.documentElement.dataset.tunnelStatus = state.tunnel?.status || 'disconnected';
   btnHdrCopyMcp.disabled = !state.mcpUrl;
   setMcpToken.value = state.settings?.mcpSecretToken || '';
@@ -308,6 +325,9 @@ function renderTunnelSettings() {
   document.getElementById('btn-copy-settings-url').disabled = !saved || !state.mcpUrl;
   document.getElementById('btn-reconnect-tunnel').disabled = !saved;
   document.querySelectorAll('[data-mcp-client]').forEach(button => { button.disabled = !local || configuringClient; });
+  const badge = document.getElementById('connection-state');
+  badge.dataset.online = String(saved && !local && state.tunnel?.status === 'connected' && !state.tunnel?.error);
+  badge.textContent = !saved ? 'Unsaved' : local ? 'Local' : state.tunnel?.error ? 'Error' : state.tunnel?.status === 'connected' ? 'Connected' : 'Waiting';
   document.getElementById('settings-tunnel-status').textContent = !saved
     ? (local ? 'Choose an installed client to switch to Local and configure it in one step.' : 'Save settings to switch to ngrok.')
     : local ? 'Loopback endpoint for clients on this computer.'
@@ -370,11 +390,12 @@ function renderProjectDropdown() {
     `;
     item.onclick = async () => {
       projectDropdownMenu.style.display = 'none';
+      if(!desk.leave())return;
       const res = await ipcRenderer.invoke('set-active-project', p.id);
       state.activeProject = res.activeProject;
       state.mcpUrl = res.mcpUrl;
       // Move the just-opened workspace to the top of the list.
-      state.projects = [p, ...state.projects.filter(x => x.id !== p.id)];
+      state.projects = [{ ...p, lastOpenedAt: res.activeProject?.lastOpenedAt || new Date().toISOString() }, ...state.projects.filter(x => x.id !== p.id)];
       updateProjectUI();
       loadFileTree();
       renderRecentWorkspaces();
@@ -385,21 +406,42 @@ function renderProjectDropdown() {
   });
 }
 
+const workspaceSearch = document.getElementById('workspace-search');
+document.getElementById('toggle-ngrok-token').onclick = event => {
+  const reveal = setNgrokToken.type === 'password';
+  setNgrokToken.type = reveal ? 'text' : 'password';
+  event.currentTarget.setAttribute('aria-pressed', String(reveal));
+};
+workspaceSearch.oninput = renderRecentWorkspaces;
+document.getElementById('studio-home').onclick = () => document.getElementById('btn-brand-home').click();
+function lastOpened(value) {
+  const minutes = Math.floor((Date.now() - Date.parse(value)) / 60000);
+  if (!Number.isFinite(minutes)) return '';
+  if (minutes < 1) return 'Just now';
+  const hours = Math.floor(minutes / 60);
+  return minutes < 60 ? minutes + ' min ago' : hours < 24 ? hours + ' hr ago' : new Date(value).toLocaleDateString();
+}
 function renderRecentWorkspaces() {
   recentWorkspacesScroll.innerHTML = '';
   if (!state.projects.length) {
     recentWorkspacesScroll.innerHTML = '<div class="empty-placeholder">No workspaces yet.</div>';
     return;
   }
-  state.projects.forEach(p => {
+  const query = workspaceSearch.value.trim().toLowerCase();
+  const matches = state.projects.filter(p => (p.name + ' ' + p.path).toLowerCase().includes(query))
+    .sort((a, b) => (Date.parse(b.lastOpenedAt) || 0) - (Date.parse(a.lastOpenedAt) || 0));
+  if (!matches.length) recentWorkspacesScroll.textContent = 'No matching workspaces.';
+  matches.forEach(p => {
     const card = document.createElement('div');
     card.className = 'recent-card';
+    card.tabIndex = 0;
+    card.onkeydown = event => { if (event.target === card && event.key === 'Enter') card.click(); };
     card.innerHTML = `
-      <div class="recent-meta">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6Q2 4 4 4H9L12 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18Z"/></svg><div class="recent-meta">
         <strong>${escapeHtml(p.name)}</strong>
         <span>${escapeHtml(p.path)}</span>
       </div>
-      <button class="recent-del" title="Remove from list">
+      <time>${lastOpened(p.lastOpenedAt)}</time><button class="recent-del" title="Remove from list">
         <svg viewBox="0 0 16 16" width="14" height="14"><path d="M6.5 1.5h3a1 1 0 0 1 1 1V3h3v1.5h-1V13a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 4.5 13V4.5h-1V3h3v-.5a1 1 0 0 1 1-1zm-.5 3V13h4V4.5H6zm1.5 1.5h1v5h-1V6z" fill="currentColor"/></svg>
       </button>
     `;
@@ -408,6 +450,7 @@ function renderRecentWorkspaces() {
       ev.stopPropagation();
       if (!window.confirm(`Remove "${p.name}" from the workspace list?\n\n(The project files on disk are NOT deleted.)`)) return;
       try {
+        if(!desk.leave())return;
         const res = await ipcRenderer.invoke('delete-project', p.id);
         state.projects = state.projects.filter(x => x.id !== p.id);
         state.activeProject = res.activeProject || null;
@@ -420,6 +463,7 @@ function renderRecentWorkspaces() {
       } catch (e) { showToast(e.message); }
     };
     card.onclick = async () => {
+      if(!desk.leave())return;
       const res = await ipcRenderer.invoke('set-active-project', p.id);
       state.activeProject = res.activeProject;
       state.mcpUrl = res.mcpUrl;
@@ -438,7 +482,60 @@ function renderRecentWorkspaces() {
 // ========================================================
 // 5. File Explorer Tree & CodeMirror Integration
 // ========================================================
+const hubSearch = document.getElementById('hub-search');
+const hubFiles = document.getElementById('hub-files');
+let hubIndex = [];
+let hubMessage = '';
+function indexWorkspace(nodes, message = '') {
+  hubIndex = [];
+  hubMessage = message;
+  function collect(list) {
+    for (const item of list) {
+      if (item.isDirectory) collect(item.children || []);
+      else hubIndex.push(item);
+    }
+  }
+  collect(nodes);
+  renderHubFiles();
+}
+function renderHubFiles() {
+  const query = hubSearch.value.trim().toLowerCase();
+  hubFiles.replaceChildren();
+  const count = document.getElementById('hub-count');
+  count.textContent = hubMessage ? '' : String(hubIndex.length);
+  for (const file of hubIndex) {
+    if (query && !file.path.toLowerCase().includes(query)) continue;
+    const row = document.createElement('button');
+    const label = document.createElement('span');
+    const path = document.createElement('small');
+    label.textContent = file.name;
+    path.textContent = file.path;
+    label.append(path);
+    row.title = file.path;
+    row.append(label);
+    row.onclick = () => openFile(file.path, file.name);
+    hubFiles.append(row);
+    if (hubFiles.childElementCount === 40) break;
+  }
+  if (query && !hubMessage) count.textContent = hubFiles.childElementCount + (hubFiles.childElementCount === 40 && hubIndex.length > 40 ? '+' : '') + ' / ' + hubIndex.length;
+  if (!hubFiles.childElementCount) {
+    const empty = document.createElement('p');
+    empty.textContent = hubMessage || (query ? 'No matching files.' : 'No files yet. Add files to your project folder, then refresh.');
+    hubFiles.append(empty);
+  }
+}
+hubSearch.oninput = renderHubFiles;
+document.getElementById('hub-command').onclick = openPalette;
+document.getElementById('hub-notes').onclick = () => document.getElementById('btn-trigger-edit-notes').click();
+document.getElementById('hub-refresh').onclick = () => loadFileTree();
+document.querySelectorAll('[data-hub]').forEach(button => {
+  button.onclick = () => activateRailPane('pane-' + button.dataset.hub);
+});
+
 async function loadFileTree() {
+  if (hubSearch.dataset.project !== state.activeProject?.path) hubSearch.value = "";
+  hubSearch.dataset.project = state.activeProject?.path || "";
+  indexWorkspace([], "Loading files...");
   treeRequest?.abort();
   if (!state.activeProject) {
     state.fileTree = [];
@@ -454,7 +551,10 @@ async function loadFileTree() {
     if (!res.ok) throw new Error(data.error || res.statusText);
     state.fileTree = data.tree || [];
     renderTree(state.fileTree, explorerFileTree);
+    desk.markGit();
+    indexWorkspace(state.fileTree);
   } catch (e) {
+    if (!request.signal.aborted) indexWorkspace([], "Files unavailable. Refresh to retry.");
     if (!request.signal.aborted) explorerFileTree.textContent = `Could not load files: ${e.message}`;
   }
 }
@@ -470,6 +570,7 @@ function renderTree(nodes, container, depth = 0) {
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'tree-row';
+    desk.wire(row,node);
     row.style.paddingLeft = `${depth * 14 + 10}px`;
 
     const chevron = node.isDirectory ? document.querySelector('#acc-hdr-root svg').outerHTML : '<span class="tree-chev"></span>';
@@ -531,35 +632,7 @@ function getFileIcon(node) {
 }
 
 async function openFile(relPath, fileName) {
-  const project = state.activeProject;
-  if (!project) return;
-  try {
-    const res = await workspaceFetch(`file?path=${encodeURIComponent(relPath)}`);
-    const data = await res.json();
-    if (state.activeProject?.id !== project.id) return;
-    if (data.error) throw new Error(data.error);
-
-    state.currentFile = relPath;
-    codeFileName.textContent = `${relPath} (${data.size} bytes)`;
-
-    // Detect mode for CodeMirror
-    initCodeMirror();
-    const mode = getEditorMode(fileName);
-    cmEditor.setOption('mode', mode.mode);
-    sbEditorModeLabel.textContent = mode.label;
-
-    cmEditor.setValue(data.content || '');
-    cmEditor.clearHistory();
-    cmEditor.markClean();
-
-    // Switch view to code editor
-    showScreen('screen-code-editor');
-
-    // Manage Editor Tabs
-    renderEditorTab(relPath, fileName);
-  } catch (err) {
-    showToast(`Error opening file: ${err.message}`);
-  }
+  try { await desk.open(relPath,fileName); } catch(e) {showToast(e.message)}
 }
 
 function getEditorMode(fileName) {
@@ -579,7 +652,7 @@ function getEditorMode(fileName) {
 }
 
 function renderEditorTab(filePath, fileName) {
-  let tab = document.querySelector(`.tab-item[data-tab="${filePath}"]`);
+  let tab = [...editorTabsRail.children].find(t=>t.dataset.tab===filePath);
   if (!tab) {
     tab = document.createElement('div');
     tab.className = 'tab-item active';
@@ -588,14 +661,10 @@ function renderEditorTab(filePath, fileName) {
       <span>${escapeHtml(fileName)}</span>
       <span class="tab-close-x">&times;</span>
     `;
-    tab.onclick = () => {
-      document.querySelectorAll('.tab-item').forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
-      showScreen('screen-code-editor');
-      setTimeout(() => cmEditor.refresh(), 30);
-    };
+    tab.onclick = () => openFile(filePath,fileName);
     tab.querySelector('.tab-close-x').onclick = (e) => {
       e.stopPropagation();
+      if(!desk.remove(filePath))return;
       tab.remove();
       const remainingTabs = document.querySelectorAll('.tab-item[data-tab]');
       if (remainingTabs.length > 0) {
@@ -615,18 +684,23 @@ function renderEditorTab(filePath, fileName) {
 async function saveCurrentFile() {
   if (!state.activeProject || !state.currentFile || !cmEditor) return;
   try {
+    const doc=cmEditor.getDoc(), savedPath=state.currentFile, savedText=doc.getValue();
     const res = await workspaceFetch('save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         path: state.currentFile,
-        content: cmEditor.getValue()
+        version:doc.studioVersion,content:savedText
       })
     });
     const data = await res.json();
     if (data.success) {
-      cmEditor.markClean();
-      showToast(`Saved: ${state.currentFile}`);
+      doc.studioVersion=data.version;
+      if(doc.getValue()===savedText) {
+        doc.markClean();
+        [...editorTabsRail.children].find(t=>t.dataset.tab===savedPath)?.classList.remove('dirty');
+      }
+      showToast(`Saved: ${savedPath}`);
     } else {
       showToast(`Save failed: ${data.error}`);
     }
@@ -866,7 +940,7 @@ function initResizers() {
     });
     window.addEventListener('mousemove', (e) => {
       if (!isResizingSidebar) return;
-      const newWidth = Math.max(160, Math.min(e.clientX - 48, window.innerWidth * 0.5));
+      const newWidth = Math.max(160, Math.min((screenWelcome.classList.contains('landing') || document.body.classList.contains('wb-right')) ? window.innerWidth - e.clientX : e.clientX - document.querySelector('.activity-rail').offsetWidth, window.innerWidth * 0.5));
       sidebarPanel.style.width = `${newWidth}px`;
       if (cmEditor) cmEditor.refresh();
     });
@@ -892,7 +966,7 @@ function initResizers() {
     });
     window.addEventListener('mousemove', (e) => {
       if (!isResizingBottom) return;
-      const newHeight = Math.max(70, Math.min(window.innerHeight - e.clientY - 24, window.innerHeight * 0.8));
+      const newHeight = Math.max(70, Math.min(document.body.classList.contains('wb-top')?e.clientY-document.querySelector('.main-editor-area').getBoundingClientRect().top:window.innerHeight - e.clientY - 24, window.innerHeight * 0.8));
       bottomPanel.style.height = `${newHeight}px`;
       if (cmEditor) cmEditor.refresh();
     });
@@ -1018,9 +1092,18 @@ function setupEventListeners() {
   };
 
   // Brand Logo -> Show Welcome Screen / Workspace List
+  btnBrandHome.title = 'Home';
   btnBrandHome.onclick = () => {
-    document.querySelectorAll('.tab-item').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-item.active').forEach(t => t.classList.remove('active'));
+    if (state.activeProject) showBlankScreen();
+    else showScreen('screen-welcome');
+  };
+  document.getElementById('recent-back').onclick = () => btnBrandHome.click();
+  document.getElementById('hub-recent').onclick = () => {
+    workspaceSearch.value = '';
+    renderRecentWorkspaces();
     showScreen('screen-welcome');
+    workspaceSearch.focus();
   };
 
   // Project Dropdown Toggle
@@ -1060,12 +1143,15 @@ function setupEventListeners() {
 
   const openSettings = () => {
     setTunnelType.value = state.settings.tunnelType || 'local';
+    setNgrokToken.type = 'password';
+    document.getElementById('toggle-ngrok-token').setAttribute('aria-pressed', 'false');
     setNgrokToken.value = state.settings.ngrokAuthToken || '';
     setNgrokDomain.value = state.settings.ngrokStaticDomain || '';
     setMcpToken.value = state.settings.mcpSecretToken || '';
     setPermMode.value = state.settings.permissionMode || 'smart';
     setChkSound.checked = state.settings.soundEnabled !== false;
     setChkSandbox.checked = !state.settings.allowEscape;
+    setChkDesktop.checked = !!state.settings.allowDesktopControl;
     settingsMcpUrl.type = 'password';
     const reveal = document.getElementById('btn-reveal-mcp-url');
     reveal.textContent = 'Show';
@@ -1198,7 +1284,8 @@ function setupEventListeners() {
         ngrokStaticDomain: setNgrokDomain.value.trim(),
         permissionMode: setPermMode.value,
         soundEnabled: setChkSound.checked,
-        allowEscape: !setChkSandbox.checked
+        allowEscape: !setChkSandbox.checked,
+        allowDesktopControl: setChkDesktop.checked
       });
       applySettingsResponse(res);
       showToast('Settings saved.');
@@ -1324,6 +1411,7 @@ function setupEventListeners() {
       const selected = await ipcRenderer.invoke('select-directory-dialog');
       if (selected) {
         const folderName = selected.split(/\\|\//).pop() || 'Workspace';
+        if(!desk.leave())return;
         const res = await ipcRenderer.invoke('create-project', {
           name: folderName,
           path: selected,
@@ -1365,6 +1453,7 @@ function setupEventListeners() {
       alert('Project Name and Directory are required.');
       return;
     }
+    if(!desk.leave())return;
     const res = await ipcRenderer.invoke('create-project', {
       name,
       path: dir,
@@ -1393,9 +1482,9 @@ function setupEventListeners() {
     };
   }
   document.getElementById('btn-close-workspace').onclick = async () => {
-    if (state.currentFile && cmEditor && !cmEditor.isClean()
-      && !window.confirm('Close this workspace and discard unsaved editor changes?')) return;
+
     try {
+      if(!desk.leave())return;
       const res = await ipcRenderer.invoke('set-active-project', null);
       state.activeProject = res.activeProject;
       updateProjectUI();
@@ -1535,6 +1624,7 @@ function setupEventListeners() {
   });
 
   ipcRenderer.on('job-finished', (event, job) => {
+    desk.notify();
     const existing = state.jobs.find(j => j.id === job.id);
     if (existing) {
       Object.assign(existing, job);
@@ -1648,8 +1738,8 @@ document.addEventListener('DOMContentLoaded', init);
 // ========================================================
 // 12. v2 — Skills, Tools Catalog, Audit, Command Palette
 // ========================================================
-const V2_THEMES = ['midnight', 'graphite', 'ocean', 'light'];
-const V2_THEME_LABELS = { midnight: 'Midnight', graphite: 'Graphite', ocean: 'Ocean', light: 'Light' };
+const V2_THEMES = ['midnight', 'graphite', 'ocean', 'light', 'oled'];
+const V2_THEME_LABELS = { midnight: 'Midnight', graphite: 'Graphite', ocean: 'Ocean', light: 'Light', oled: 'OLED' };
 
 function applyThemeV2(theme) {
   const t = V2_THEMES.includes(theme) ? theme : 'midnight';
@@ -2130,7 +2220,7 @@ function buildPaletteCommands() {
     { kind: 'Action', label: 'New workspace', ic: '🗂', run: () => document.getElementById('btn-hdr-new-proj')?.click() }
   ];
   toolsCatalogCache.forEach(t => cmds.push({ kind: 'Tool', label: t.name, ic: '∴', run: () => { activateRailPane('pane-tools'); const s = document.getElementById('tools-search'); if (s) { s.value = t.name; renderToolsList(t.name); } } }));
-  return cmds;
+  return cmds.concat(desk.commands());
 }
 
 function activateRailPane(id) {
@@ -2179,7 +2269,7 @@ function openNewSkillModal() {
 }
 
 function setupV2Features() {
-  applyThemeV2(localStorage.getItem('omnidev-theme') || 'midnight');
+  applyThemeV2(localStorage.getItem('omnidev-theme') || 'graphite');
 
   // Theme cycle (replaces the 2-theme toggle)
   const tbtn = document.getElementById('btn-theme');
@@ -2700,10 +2790,11 @@ async function dbLoadTables() {
 }
 
 async function runDbQuery(sql) {
-  return ipcRenderer.invoke('db-query', { ...dbCurrent, sql });
+  return desk.query(sql);
 }
 
 function renderDbResult(res) {
+  queueMicrotask(()=>desk.display(res));
   const out = document.getElementById('db-results-table');
   const rows = (res && res.rows) || [];
   if (!rows.length) {
@@ -2721,6 +2812,7 @@ async function openDbResults(table, target) {
   const where = dbCurrent.engine === 'mysql' ? (dbCurrent.database || 'mysql') : (dbCurrent.database_file || 'sqlite');
   document.getElementById('db-results-title').textContent = `${where} › ${table}`;
   const sql = `SELECT * FROM ${dbQuoteIdent(table, dbCurrent.engine)} LIMIT 100`;
+  desk.dbOpen(table,sql);
   document.getElementById('db-sql-input').value = sql;
   document.getElementById('modal-db-results').style.display = 'flex';
   document.getElementById('db-results-table').innerHTML = '<div class="empty-placeholder-sm">Loading…</div>';
@@ -2807,7 +2899,7 @@ async function refreshVault() {
 async function refreshTriggers() {
   const box = document.getElementById('trg-list'); if (!box) return;
   const items = await ipcRenderer.invoke('triggers-list').catch(() => []);
-  box.innerHTML = items.length ? items.map(t => `<div class="auto-item"><div class="ai-main"><div>${escapeHtml(t.name)} <span class="ai-sub">→ ${escapeHtml(t.tool)}</span></div><div class="ai-sub">${t.type === 'interval' ? 'every ' + t.intervalMinutes + ' min' : 'on file change'}</div></div><span class="toggle-switch ${t.enabled ? 'on' : ''}" data-tg="${t.id}"></span><button class="ai-del" data-tr="${t.id}">✕</button></div>`).join('') : '<div class="form-hint">No triggers yet.</div>';
+  box.innerHTML = items.length ? items.map(t => `<div class="auto-item"><div class="ai-main"><div>${escapeHtml(t.name)} <span class="ai-sub">→ ${escapeHtml(t.tool)}</span></div><div class="ai-sub">${t.type==='cron' ? escapeHtml(t.cron)+' · local time' : t.type === 'interval' ? 'every ' + t.intervalMinutes + ' min' : 'on file change'}</div></div><span class="toggle-switch ${t.enabled ? 'on' : ''}" data-tg="${t.id}"></span><button class="ai-del" data-tr="${t.id}">✕</button></div>`).join('') : '<div class="form-hint">No triggers yet.</div>';
   box.querySelectorAll('[data-tg]').forEach(s => s.onclick = async () => { await ipcRenderer.invoke('triggers-toggle', { id: s.dataset.tg }); refreshTriggers(); });
   box.querySelectorAll('[data-tr]').forEach(b => b.onclick = async () => { await ipcRenderer.invoke('triggers-remove', b.dataset.tr); refreshTriggers(); });
 }
@@ -2876,11 +2968,16 @@ function setupPhase2() {
     document.getElementById('vault-key').value = ''; document.getElementById('vault-val').value = '';
     refreshVault(); showToast(`Secret "${key}" saved (encrypted).`);
   });
+  document.getElementById('trg-type').onchange=e=>{
+    document.getElementById('trg-mins').hidden=e.target.value!=='interval';
+    document.getElementById('trg-cron').hidden=e.target.value!=='cron';
+  };
   document.getElementById('btn-trg-add')?.addEventListener('click', async () => {
     const def = {
       name: document.getElementById('trg-name').value.trim(),
       type: document.getElementById('trg-type').value,
       tool: document.getElementById('trg-tool').value.trim(),
+      cron: document.getElementById('trg-cron').value.trim(),
       intervalMinutes: Number(document.getElementById('trg-mins').value) || 10
     };
     if (!def.tool) { showToast('Tool name required.'); return; }
