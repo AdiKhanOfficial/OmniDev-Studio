@@ -88,12 +88,12 @@ body:has(#screen-welcome.landing) [data-pane=pane-activity].active {background:n
 
 /* Active workspace */
 #screen-blank {background:var(--bg-editor) url("contours.svg") right top / min(50%,550px) auto no-repeat;container-type:inline-size}
-.workspace-hub {width:100%;max-width:1200px;margin:auto;padding:clamp(22px,5cqw,62px);color:var(--text-main)}
+.workspace-hub {width:100%;max-width:1200px;margin:0 auto;padding:clamp(16px,2.6cqw,34px) clamp(22px,5cqw,62px);color:var(--text-main)}
 .workspace-hub header>small {color:var(--brand-accent);font:650 11px var(--font-main);letter-spacing:2px}
 .workspace-hub h1 {font-size:clamp(29px,4cqw,46px);letter-spacing:-.04em;margin:6px 0;overflow-wrap:anywhere;color:var(--text-bright)}
 .workspace-hub p {font-size:14px;color:var(--text-muted);overflow-wrap:anywhere;line-height:1.6}
 .hub-buttons,.hub-heading,.workspace-hub button {display:flex;align-items:center;gap:12px}
-.hub-buttons {margin:22px 0 30px;flex-wrap:wrap}
+.hub-buttons {margin:16px 0 20px;flex-wrap:wrap}
 .workspace-hub button {font:600 14px var(--font-main);color:inherit;background:transparent;cursor:pointer;border:0;text-align:left;border-radius:8px}
 .hub-buttons button {padding:11px 18px;background:var(--bg-card);border:1px solid var(--border)}
 #hub-command {background:var(--brand-accent);color:#10151a;border-color:transparent}
@@ -166,7 +166,39 @@ body:has(#screen-welcome.landing) [data-pane=pane-activity].active {background:n
 #recent-back:hover {text-decoration:underline}
 #hub-count:not(:empty) {display:inline-block;vertical-align:middle;margin-left:6px;padding:3px 9px;font:600 12px var(--font-main);color:var(--brand-accent);border-radius:20px;background:color-mix(in srgb,var(--brand-accent) 12%,transparent)}
 #studio-home[aria-current=page] {box-shadow:inset 3px 0 var(--brand-accent)}
-#screen-blank .hub-buttons button,.hub-columns button,.rail-icon {transition:background-color .15s,color .15s}
+#screen-blank .hub-buttons button,.hub-columns button {transition:background-color .15s,color .15s}
+.rail-icon {transition:none}
 #hub-search:focus,#workspace-search:focus {border-color:var(--brand-accent);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--brand-accent) 14%,transparent)}
-#screen-blank:has([data-hub]) .hub-columns button:hover {color:var(--brand-accent)}
+#screen-blank .hub-columns button:not(:disabled):hover {color:var(--brand-accent)}
+
+/* Home: Git changes + recent files */
+.hub-heading.hub-sub {margin-top:18px}
+.hub-list {max-height:180px;overflow:auto;margin-top:8px}
+.hub-list button:disabled {cursor:default;opacity:.7}
+.hub-list button:disabled:hover {background:transparent}
+#hub-recent-files button:before {content:"</>";font:600 13px var(--font-code);color:var(--brand-accent)}
+.hub-badge {flex:none;min-width:26px;text-align:center;font:600 11px var(--font-code);font-style:normal;padding:2px 5px;border-radius:5px;color:var(--amber,#fac761);background:color-mix(in srgb,currentColor 13%,transparent)}
+.hub-badge:is([data-kind="??"],[data-kind=A]) {color:var(--green,#65eb93)}
+.hub-badge[data-kind=D] {color:var(--red,#fb889b)}
+.hub-empty {margin:0;padding:8px;color:var(--text-muted);font-size:13px}
+#hub-changes-count:not(:empty) {display:inline-block;vertical-align:middle;margin-left:6px;padding:3px 9px;font:600 12px var(--font-main);color:var(--amber,#fac761);border-radius:20px;background:color-mix(in srgb,currentColor 12%,transparent)}
+@media(max-height:940px){.hub-list {max-height:140px}.hub-heading.hub-sub {margin-top:12px}}
+@media(max-height:810px){.hub-list {max-height:104px;margin-top:4px}.hub-heading.hub-sub {margin-top:6px}}
+
+/* Rail hover labels (positioned by setupRailNav in app.js) */
+.rail-tip {position:fixed;z-index:10000;transform:translateY(-50%);pointer-events:none;white-space:nowrap;padding:5px 10px;border-radius:6px;background:var(--bg-card);color:var(--text-bright);border:1px solid var(--border);font:500 12px var(--font-main);box-shadow:0 6px 18px #0006}
+.rail-tip[hidden] {display:none}
+
+/* Window controls: drawn as crisp SVG icons that follow the theme colors */
+.window-controls {height:100%;margin-left:4px}
+.win-btn {width:46px;height:100%;min-height:40px;color:var(--text-muted);transition:background-color .12s,color .12s}
+.win-btn svg {display:block;flex:none;shape-rendering:geometricPrecision}
+.studio-header .win-btn:hover {background:var(--bg-hover);color:var(--text-bright)}
+.studio-header .win-btn:active {background:color-mix(in srgb,var(--text-bright) 14%,transparent)}
+.win-btn .ic-restore,.win-btn.is-max .ic-max {display:none}
+.win-btn.is-max .ic-restore {display:block}
+.win-btn:focus-visible {outline:2px solid var(--brand-accent);outline-offset:-2px}
+
+/* Theme switch is an icon button; the theme name is in its tooltip */
+#btn-theme {display:inline-flex;align-items:center;justify-content:center;padding:6px 8px;line-height:0}
 @container (max-width:760px){.hub-buttons {gap:8px}.hub-buttons button {font-size:13px;padding-inline:11px;gap:7px}.hub-buttons kbd {display:none}}

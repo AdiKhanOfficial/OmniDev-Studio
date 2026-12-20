@@ -5,17 +5,16 @@
 # OmniDev Studio
 ### AI-powered desktop development workspace & MCP server
 
-The OmniDev Studio mark combines code brackets and a terminal prompt. Its scalable SVG and Windows icon variants are generated from one source with `npm run brand:icons`.
-
+[![Version](https://img.shields.io/badge/Version-1.4.0-60edc7?style=for-the-badge)](https://github.com/AdiKhanOfficial/OmniDev-Studio/releases)
 [![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Electron](https://img.shields.io/badge/Electron-45.3.4-47848F?style=for-the-badge&logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![MCP](https://img.shields.io/badge/Protocol-Model%20Context%20Protocol%20(JSON--RPC%202.0)-007acc?style=for-the-badge)](https://modelcontextprotocol.io/)
 [![Ngrok](https://img.shields.io/badge/Tunnel-Ngrok%20Encrypted-1f1e24?style=for-the-badge&logo=ngrok&logoColor=white)](https://ngrok.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
-**Turn ChatGPT, Claude, and any MCP-compatible AI into an autonomous local software engineer on your machine.**
+**Turn ChatGPT, Claude, and any MCP-compatible AI into an autonomous local software engineer on your machine, one that can now also see and use your desktop.**
 
-[Key Features](#-key-features) • [Architecture](#-architecture) • [Getting Started](#-getting-started) • [ChatGPT Setup](#-chatgpt-custom-mcp-integration) • [Available MCP Tools](#-available-mcp-tools-25) • [Security & Sandboxing](#-security--sandboxing-model)
+[What's new](#-whats-new-in-140) • [Key Features](#-key-features) • [Screen sharing & automation](#%EF%B8%8F-live-screen-sharing--desktop-automation) • [Developer Tools](#-developer-tools-workbench) • [Getting Started](#-getting-started) • [MCP Tools](#%EF%B8%8F-available-mcp-tools-100) • [Security](#-security--sandboxing-model) • [Building](#-building-the-desktop-executable)
 
 </div>
 
@@ -23,9 +22,40 @@ The OmniDev Studio mark combines code brackets and a terminal prompt. Its scalab
 
 ## 📖 Overview
 
-**OmniDev Studio** is an Electron MCP server for local files, terminal commands, processes, and development servers. It offers a loopback connection for local clients and an optional ngrok HTTPS tunnel for remote clients. Both use a tokenized MCP URL.
+**OmniDev Studio** is an Electron desktop app and MCP server for your local files, terminal, processes, databases, Git repositories and development servers. It offers a loopback connection for local clients (Claude Code, Codex, Antigravity) and an optional ngrok HTTPS tunnel for remote clients (ChatGPT, Claude, Gemini CLI). Both use a tokenized MCP URL.
 
-With OmniDev Studio, AI models can inspect codebases, write and edit files surgically, run PowerShell/Bash commands, execute background servers, manage Git repositories, and document project architecture automatically.
+With OmniDev Studio, an AI model can inspect a codebase, write and edit files surgically, run PowerShell/Bash commands, run background servers, manage Git, query MySQL and SQLite, drive a headless browser, reverse-engineer binaries and APKs, run scheduled automations, and, with your consent, see your screen and click, scroll and type on your Windows desktop.
+
+---
+
+## 🆕 What's new in 1.4.0
+
+### Live screen sharing & desktop automation (`live_desktop`)
+- The connected AI can **see your primary screen in real time** and **click, scroll, type and show on-screen notes**, all through one MCP tool. This is the same kind of "AI that sees and uses your computer" automation that apps like **Sky** do, but OmniDev does it **through MCP**, so any MCP client you already use (Claude, ChatGPT, Codex and others) can drive your desktop.
+- Faster, smoother capture: reused capture buffers, JPEG quality 55, frame refresh every 50 ms after an idle capture and fresh frames reused for 60 ms, which comes to roughly 15 to 18 frames per second on a typical machine.
+- Snappier input: shorter cursor glide, 16 ms settle after an action, 40 ms target polling, 80 ms between scroll steps, 6 s worker timeout.
+- A purple **Sharing** pill stays on top while a session is active. Click it to stop and revoke access at once.
+- New setting **Allow desktop control without prompt** (Settings) for a one-time saved permission, so you aren't asked on every start.
+
+### Automation
+- **Cron triggers** join interval and file-change triggers in **Settings → Automation & Safety**, so any MCP tool can run on a five-field cron schedule in local time.
+
+### Developer Tools redesign (Workbench)
+- All 12 sections rebuilt with a **grouped sidebar with icons**: Workspace (Project, Files, Search, Source control), AI changes (Activity, Review, Recovery, MCP access), Tools (Terminal, Utilities) and App (Preferences, Welcome).
+- New touches: project overview card with quick actions and a script grid, folder chips in Files, filter tabs in Activity, a compare pane with Restore in Recovery, a Copy button and Enter-to-send in the Utilities HTTP client, and switch-style toggles. Works on all five themes.
+
+### Interface polish
+- Activity rail switches panes instantly on press and shows a fast floating tooltip with each icon's name.
+- The **Theme** button is now an icon that cycles all five themes: Midnight, Graphite, Ocean, Light and OLED.
+- The workspace home page is cleaner, with **Changes** (Git) and **Recent files** cards.
+- The bottom panel (Terminal / AI Execution Log / Server Output) starts collapsed for more editor space.
+- Redesigned minimize, maximize/restore and close buttons.
+
+### Also included since 1.3.0
+- **Scoped MCP access**: expiring project keys (read-only or normal) shareable as a URL or QR code, with per-client activity.
+- **AI change review**: see every file the AI changed, compare before and after, accept or undo per file or per session.
+- **Database browser** with SQL history, schema view, CSV / JSON / Excel export and safe inline editing.
+- New test scripts for the studio, MCP, renderer, MariaDB and live desktop.
 
 ---
 
@@ -33,46 +63,56 @@ With OmniDev Studio, AI models can inspect codebases, write and edit files surgi
 
 ```mermaid
 flowchart TD
-    subgraph Cloud["🌐 Cloud AI Layer"]
+    subgraph Cloud["🌐 AI Clients"]
         ChatGPT["ChatGPT Web & Desktop<br/>(Custom MCP Plugin)"]
-        Claude["Claude Desktop / Web<br/>(MCP Client)"]
+        Claude["Claude Desktop / Web / Code<br/>(MCP Client)"]
+        Local["Codex / Antigravity / Gemini CLI"]
     end
 
-    subgraph Tunnel["🔒 Encrypted Security Tunnel"]
-        Ngrok["Ngrok TLS Tunnel"]
+    subgraph Tunnel["🔒 Transport"]
+        Ngrok["Ngrok TLS Tunnel (remote)"]
+        Loop["Loopback (local)"]
         TokenAuth{"Path-Token Filter<br/>/mcp/:secretToken"}
     end
 
     subgraph OmniDev["⚡ OmniDev Studio (Local Electron Desktop)"]
         Server["Express Engine<br/>Port 3721 (JSON-RPC 2.0)"]
-        PermissionMgr{"Smart Policy Engine<br/>Auto-Approve / Manual / Sound"}
+        Access{"Studio Access<br/>Primary key / scoped project keys"}
+        PermissionMgr{"Smart Policy Engine<br/>Auto-Approve / Manual / per-tool matrix"}
         JobMgr["Async Process Manager<br/>Streaming Shell Runner (job_id)"]
         WorkspaceMgr["Workspace Sandbox Jail<br/>File Watcher & Path Boundary"]
-        ProjectsMgr["Project & Context Store<br/>.omnidev_projects.json"]
-        UI["VS Code Dark+ GUI<br/>CodeMirror Editor + Activity Inspector"]
-        Tray["System Tray Service<br/>Background MCP Engine"]
+        Live["Live Desktop Worker<br/>Screen capture + input (PowerShell)"]
+        Triggers["Automation Triggers<br/>Cron / Interval / File change"]
+        Review["Review, Backups & Checkpoints"]
+        UI["Desktop UI<br/>CodeMirror Editor + Developer Tools"]
     end
 
-    subgraph OS["💻 Local Operating System & Workspaces"]
-        FS["Workspace Directory<br/>(Codebase, XAMPP, Node, Python)"]
+    subgraph OS["💻 Local Operating System"]
+        FS["Workspace Directory"]
         Terminal["PowerShell / CMD / Bash"]
-        LocalServers["Localhost Servers<br/>(Port 3000, 5173, 80, 8080)"]
+        Desktop["Windows Desktop<br/>(primary display)"]
+        DB["MySQL / MariaDB / SQLite"]
     end
 
-    ChatGPT -->|HTTPS POST JSON-RPC 2.0| Ngrok
-    Claude -->|HTTPS POST JSON-RPC 2.0| Ngrok
+    ChatGPT --> Ngrok
+    Claude --> Ngrok
+    Local --> Loop
     Ngrok --> TokenAuth
+    Loop --> TokenAuth
     TokenAuth -->|Valid Secret Token| Server
     TokenAuth -.->|Invalid / Direct / Bot| Block["403 Forbidden"]
 
-    Server --> PermissionMgr
+    Server --> Access --> PermissionMgr
     PermissionMgr -->|Approved| JobMgr
     PermissionMgr -->|Approved| WorkspaceMgr
-    Server <--> ProjectsMgr
+    PermissionMgr -->|Approved + local consent| Live
+    Triggers --> PermissionMgr
 
     JobMgr --> Terminal
     WorkspaceMgr --> FS
-    Terminal --> LocalServers
+    WorkspaceMgr --> Review
+    Live --> Desktop
+    Server --> DB
     WorkspaceMgr -->|Instant fs.watch Events| UI
     JobMgr -->|Live Output Stream| UI
 ```
@@ -81,131 +121,206 @@ flowchart TD
 
 ## ✨ Key Features
 
-### 1. 🎨 Visual Studio Code Dark+ Interface
-- **Frameless Custom Control Bar:** Native look-and-feel with integrated Minimize, Maximize/Restore, and Close buttons.
-- **System Tray Integration:** Choose to minimize to system tray on close so ChatGPT can continue working in the background uninterrupted.
-- **Draggable & Resizable Panels:** Fully custom layout with draggable horizontal and vertical resizers for the bottom panel, left sidebar, and activity sub-sections.
-- **Matching Custom Scrollbars:** Unified dark `#424242` scrollbars with cyan/blue accents matching the VS Code theme.
+### 1. 🎨 Desktop interface
+- **Frameless custom title bar** with redesigned minimize, maximize/restore and close buttons.
+- **Five themes**: Midnight, Graphite (default), Ocean, Light and OLED. The Theme icon in the title bar cycles them; your choice is remembered.
+- **Activity rail** with instant pane switching and fast tooltips: Explorer, Activity, Skills, Tools & Permissions, Audit History, Checkpoints, Live Preview, Database and Reverse Engineering.
+- **Workspace home** with project files search, a Git **Changes** card, **Recent files**, project notes, recent workspaces and the command palette.
+- **CodeMirror editor** with tabs, Git change marks and a read-only split reference view.
+- **Bottom panel** (Terminal / AI Execution Log / Server Output), collapsed by default and resizable.
+- **System tray**: optionally minimize to tray on close so your AI client keeps working in the background.
+- **Command palette** with <kbd>Ctrl</kbd>+<kbd>K</kbd>, plus <kbd>Ctrl</kbd>+<kbd>P</kbd> file finder and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> project search.
 
-### 2. ⚡ 25+ Full-Stack Local Development Tools
-Provides comprehensive filesystem manipulations, PowerShell/CMD runners, Git control, process management, port diagnostic checkers, and HTTP fetching out of the box.
+### 2. 🖥️ Live screen sharing & desktop automation
+The AI sees your screen and works on it like a person would. See the [full section below](#%EF%B8%8F-live-screen-sharing--desktop-automation).
 
-### 3. 🧠 Self-Documenting Project Context (`update_project_context`)
-When connecting to a new workspace, if environment context or developer notes are missing, AI agents can inspect the codebase and call `update_project_context` to document:
-- Framework & tech stack
-- Localhost URL (e.g., XAMPP Apache, Vite, Next.js)
-- Database credentials & ports (MySQL, Postgres, SQLite)
-- Architectural conventions and key directories
-*Saved permanently in `.omnidev_projects.json` and passed to the AI in subsequent connections.*
+### 3. ⏰ Automation triggers
+Run any MCP tool automatically on a cron schedule, every N minutes, or when workspace files change. See [Automation](#-automation-triggers).
 
-### 4. 🚀 Asynchronous Process Manager with Job IDs
-- Every command invoked via `run_command` receives a unique tracking ID (`job-xxxxxxxx`).
-- Long-running processes (e.g., `npm run dev`, `python manage.py runserver`, `docker compose up`) stream stdout/stderr in real time to the app terminal.
-- One-click **"✕ Terminate Process"** button in both the Live Inspector and bottom terminal.
-- AI can check job progress or retrieve accumulated logs at any time via `get_job_status`.
+### 4. 🧰 Developer Tools (Workbench)
+A redesigned 12-section workbench for your project, files, search, source control, AI activity, review, recovery, MCP access, terminal shells, HTTP utilities and preferences. See [Developer Tools](#-developer-tools-workbench).
 
-### 5. 🔍 Real-Time Live Activity & Process Inspector
-- Click any activity or process in the sidebar or bottom execution table to inspect full details:
-  - Formatted JSON input parameters with a **Copy** button.
-  - Formatted execution output logs with a **Copy Output** button.
-  - Duration (in ms) and execution timestamp.
+### 5. ⚡ 100+ MCP tools
+Filesystem, terminal, Git, processes, ports, HTTP, MySQL, SQLite, Docker, headless browser, scaffolding, checkpoints, secrets vault, reverse engineering, APK / JAR / .NET rebuild and live desktop. The live tool count is reported to the AI on every connection.
 
-### 6. 📁 Instant File Watcher
-- Powered by native recursive `fs.watch` with debouncing.
-- Whenever AI creates, edits, or deletes a file (or external code generators run), the Explorer tree refreshes instantly without needing a manual refresh.
+### 6. 🧠 Self-documenting project context (`update_project_context`)
+When an AI connects to a workspace with no notes yet, it can inspect the codebase and record the stack, localhost URL, database details, architecture and conventions. Notes are saved in `.omnidev_projects.json` and handed to the AI on every later connection.
 
-### 7. 🔐 Multi-Tier Security & Sandbox Model
-- **Secret Path-Based Token:** Only the client with your unique URL (`/mcp/sec_...`) can access the server. Direct probes to `/` or unauthorized paths return `403 Forbidden`.
-- **Directory Jailing:** AI tools are locked inside the active workspace folder. Attempts to access parent paths (`../`) are blocked unless explicitly configured in settings.
-- **Smart Permission Engine:**
-  - **Smart Protection (Recommended):** Safe read operations are auto-approved; shell commands and file mutations trigger an interactive prompt with audio chime.
-  - **Full Autonomous:** Zero-friction automated development.
-  - **Strict Manual:** Every single action requires user confirmation.
+### 7. 🚀 Asynchronous process manager with job IDs
+- Every `run_command` call gets a tracking ID (`job-xxxxxxxx`).
+- Long-running processes (`npm run dev`, `docker compose up`, …) stream stdout/stderr live into the app.
+- One-click **Terminate Process** in the Live Inspector and the terminal.
+- The AI checks progress or reads logs any time with `get_job_status` / `get_job_output`.
 
-### 8. 🧬 Reverse Engineering & Binary Analysis
-- **Private, self-contained tool environment (no admin).** One click on **Set up OmniDev environment** provisions a user-scope, isolated toolchain under `%LOCALAPPDATA%\OmniDev\env` (a private Scoop) — no administrator rights, no system pollution. All RE tools install there and are detected reliably; the MCP RE tools use the same detection, so anything you install is immediately usable by the connected AI. Setup is idempotent (re-runs skip what's already present and finish in seconds) and streams live `STEP` progress into the Jobs pane.
-- Dedicated **Reverse Engineering pane** listing the external RE tools (radare2, Ghidra, YARA, jadx, APKTool, Frida, capa, FLOSS, UPX, Detect It Easy, ilspycmd, objdump, adb, prettier) with live **installed / not-installed** status and **one-click, on-demand install**. Installs route through the private environment when it's set up, falling back to winget / pip / npm / dotnet otherwise — Java-dependent tools (Ghidra, APKTool, jadx) pull a Temurin JDK automatically. The list is scanned once and cached; **Refresh** re-checks, and each install re-verifies the tool against a real file on disk.
-- Self-contained parsers (PE / ELF / Mach-O / WASM, entropy, imphash, crypto constants, and the `re_triage` one-shot report) need no external tools; power tools wrap radare2, Ghidra, capa, FLOSS and Frida, plus APK / JAR / .NET rebuild, repack and binary patching.
-- Ships an **OmniDev Reverse Engineering agent skill** you can install into Claude / Codex / Antigravity so the connected AI knows to drive these tools.
+### 8. 🔍 Live activity & process inspector
+Click any tool call or process to see its formatted JSON input, output logs (with Copy buttons), duration and timestamp.
+
+### 9. 📁 Instant file watcher
+Native recursive `fs.watch` with debouncing refreshes the Explorer the moment the AI (or anything else) creates, edits or deletes a file.
+
+### 10. 🗄️ Database browser
+Discovers SQLite files and MySQL/MariaDB databases for the active workspace. Browse tables, run SQL with history, view schema, export to CSV / JSON / Excel, and edit a cell inline (single primary key, original value unchanged). Read-only mode accepts a single `SELECT` and returns up to 5,000 rows. SQLite and MySQL backup / restore tools are included.
+
+### 11. ↩️ Review, backups & checkpoints
+- **Automatic backups**: every overwrite, surgical edit and delete snapshots the file to `.omnidev/backups/` first (`restore_backup`).
+- **Checkpoints**: full workspace snapshots (minus vendor folders) you or the AI can take before a risky batch of changes and restore in one call. No Git needed.
+- **Review**: every file changed by the built-in file tools is listed per session. Compare before/after, Accept, Undo one file or undo the whole session.
+
+### 12. 🔐 Multi-tier security & sandbox model
+See [Security & sandboxing](#-security--sandboxing-model).
+
+### 13. 🧬 Reverse engineering & binary analysis
+- **Private, self-contained tool environment (no admin).** One click on **Set up OmniDev environment** provisions a user-scope toolchain under `%LOCALAPPDATA%\OmniDev\env` (a private Scoop). Setup is idempotent and streams live `STEP` progress into the Jobs pane.
+- **Reverse Engineering pane** with live installed / not-installed status and one-click install for radare2, Ghidra, YARA, jadx, APKTool, Frida, capa, FLOSS, UPX, Detect It Easy, ilspycmd, objdump, adb and prettier. Java-dependent tools pull a Temurin JDK 17 automatically.
+- Built-in parsers (PE / ELF / Mach-O / WASM, entropy, imphash, crypto constants, `re_triage` one-shot report) need no external tools; power tools wrap radare2, Ghidra, capa, FLOSS and Frida, plus APK / JAR / .NET rebuild, repack, signing and binary patching.
+- Ships an **OmniDev Reverse Engineering agent skill** you can install into Claude / Codex / Antigravity.
+
+### 14. 🧩 Skills, plugins & agent skills
+Custom JavaScript plugins become MCP tools with hot reload, and you can enable/disable the SKILL.md skills of Claude Code, Codex and Antigravity to save tokens. See [Custom Skills & Plugins](#-custom-skills--plugins).
+
+### 15. 🔑 Encrypted secrets vault
+Store API keys, DB passwords and tokens encrypted at rest with AES-256-GCM (`vault_set`, `vault_get`, `vault_list`, `vault_delete`) instead of as plaintext in project notes.
+
+---
+
+## 🖱️ Live screen sharing & desktop automation
+
+> **Like Sky, but through MCP.** Apps such as Sky automate your computer by letting an AI look at the screen and act on it. OmniDev Studio brings that same idea to the **Model Context Protocol**: the `live_desktop` tool gives any MCP client a live view of your Windows desktop and lets it click, scroll and type for you, in the same chat where it already edits your code and runs your commands. *(OmniDev Studio is an independent project and is not affiliated with Sky.)*
+
+**What the AI can do in a session**
+
+| Action | What it does |
+|---|---|
+| `start` | Starts sharing after local consent and returns the first screenshot plus a session secret. |
+| `frame` | Returns the latest screen image (refreshed continuously in the background). |
+| `click` | Moves the cursor with a short glide to pixel `x, y` and clicks. An optional `target` waits up to about 2 s for a visible accessibility label to appear. |
+| `scroll` | Sends mouse-wheel ticks at `x, y` (`delta` up to ±20, positive scrolls down). With a `target`, it scrolls in up to 12 steps until a matching accessible section shows (for example "contact form" also matches "contact us" and "get in touch"). |
+| `type` | Types up to 512 characters of printable text into the focused field. |
+| `note` | Shows a click-through on-screen note (up to 200 characters) for four seconds, so the AI can tell you what it's doing. |
+| `stop` | Ends the session and revokes access. |
+
+Every action returns a fresh JPEG of the screen together with metadata (dimensions, sequence number, capture time), so the AI always checks the result before its next step.
+
+**How it feels**
+- A persistent PowerShell worker captures the primary display and reuses its buffers. Frames are JPEG quality 55 and refresh every 50 ms after an idle capture, roughly 15 to 18 frames per second on a typical machine. Actions settle for 16 ms before the next capture.
+- Real responsiveness also depends on your client, network, model turns, display resolution and how fast apps render.
+
+**Consent and control**
+- The first `start` shows a local approval dialog explaining what will be shared. Turn on **Settings → Allow desktop control without prompt** if you want to save that permission once.
+- While sharing, a purple **Sharing** pill sits at the top center of the screen. Click it anywhere to stop immediately and revoke both reconnect keys.
+- Sessions end after five minutes idle or 30 minutes total, and also on lock, suspend, display changes, access loss or server shutdown.
+- Only the primary authenticated connection under unrestricted Studio access can use `live_desktop`. Scoped project keys and the standalone server do not expose it.
+- Windows permissions still apply: elevated apps, secure desktops and protected content may block capture or input. No elevation or permission bypass is attempted.
+
+**Privacy**
+- This is live sharing, not recording. **No video, frame files or recordings are saved on disk.** Images are sent only inside MCP tool responses. The receiving AI client may keep the images and text it receives.
+- Input goes to the real desktop and can affect other windows, so avoid using the mouse and keyboard at the same time as the AI. Moving the mouse during a glide cancels the action.
+
+**For client developers**
+1. Call `{"action":"start"}`. To survive a lost start response, send a random lowercase 64-hex `retryKey` with the first start and repeat it on retries. Treat both the retry key and the returned session secret as secrets.
+2. Include `"session":"<secret>"` on every further call. Reconnect with the same session. A bare second start is refused. Responses include `expiresAt` (Unix ms). Send one action at a time and use physical primary-screen pixels from the latest image.
+3. Example: `{"action":"scroll","session":"<secret>","x":600,"y":450,"delta":4,"target":"contact form","steps":6}`. Target matching uses UI Automation names, not OCR, so always inspect the returned image.
+
+Run `node --test scripts/live-desktop-test.cjs` and `electron scripts/live-pill-test.cjs` for the synthetic tests.
+
+**Browser automation too.** For web pages, the headless browser tools (`take_screenshot`, `get_page_text`, `get_page_console_errors`, `click_element`) let the AI open, read, check and click pages without touching your desktop.
+
+---
+
+## ⏰ Automation triggers
+
+Open **Settings → Automation & Safety** to make a trigger that runs any registered MCP tool, with its parameters, automatically:
+
+| Type | When it runs |
+|---|---|
+| **Cron** | On a five-field cron expression in local time, e.g. `0 9 * * 1-5` for 9 AM on weekdays. Runs while Studio is open with the same workspace selected. |
+| **Interval** | Every N minutes. |
+| **On file change** | When workspace files change (debounced 1.5 s, with a 30 s cooldown so a tool that edits files can't loop). |
+
+Triggers can be enabled, disabled or removed at any time, are saved in `.omnidev/triggers.json`, and always run through the normal permission flow, so Smart and Manual modes still gate risky tools.
+
+---
+
+## 🧰 Developer Tools (Workbench)
+
+Open **Workbench** from the title bar or the Developer tools icon above Settings.
+
+| Group | Section | What you get |
+|---|---|---|
+| Workspace | **Project** | Overview card, quick actions, detected framework and a grid of npm scripts with run buttons. |
+| Workspace | **Files** | Find, create, move, duplicate, archive and recycle files, with folder chips. ZIP actions up to 64 MB. |
+| Workspace | **Search** | Find and replace across indexed UTF-8 files up to 1 MB. Replace makes backups first and stops at a conflict. |
+| Workspace | **Source control** | Changes list with status badges, per-file stage, diff, commit box, fast-forward pull, push to upstream and commit timeline. |
+| AI changes | **Activity** | Every tool call by session, time, client and duration, with filter tabs (up to 1,000 events). |
+| AI changes | **Review** | Files the AI changed: compare, Accept or Undo, per file or per session (up to 300 entries, files up to 8 MB). |
+| AI changes | **Recovery** | Older snapshots and checkpoints with a compare pane and one-click Restore. |
+| AI changes | **MCP access** | Status, Pause, Emergency stop, protected paths, optional checkpoint before the first AI change, and expiring read-only or normal project keys shared by URL or QR. |
+| Tools | **Terminal** | Tabbed shell sessions that keep their working directory. |
+| Tools | **Utilities** | HTTP request / response client with Copy and Enter to send. |
+| App | **Preferences** | Theme swatches, toggles, customizable keyboard shortcuts and layout reset. |
+| App | **Welcome** | Three-step start guide. |
+
+Shortcuts: <kbd>Ctrl</kbd>+<kbd>K</kbd> palette, <kbd>Ctrl</kbd>+<kbd>P</kbd> files, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> search, <kbd>Ctrl</kbd>+<kbd>B</kbd> sidebar, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> focus mode, <kbd>Ctrl</kbd>+<kbd>`</kbd> shells, <kbd>Ctrl</kbd>+<kbd>S</kbd> save. More detail is in [WORKBENCH.md](WORKBENCH.md).
 
 ---
 
 ## 🚀 Getting Started
 
-### Prerequisites
-- **Node.js**: v18.0.0 or higher
-- **npm** or **pnpm**
-- **Git**
+### Download
+Get the latest Windows installer from [Releases](https://github.com/AdiKhanOfficial/OmniDev-Studio/releases) and run it.
 
-### Installation
+### Run from source
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/AdiKhanOfficial/omnidev-studio.git
-   cd omnidev-studio
-   ```
+**Prerequisites:** Node.js 18+, npm, Git.
 
-2. **Install dependencies:**
-   ```bash
-   npm install
-   ```
+```bash
+git clone https://github.com/AdiKhanOfficial/OmniDev-Studio.git
+cd OmniDev-Studio
+npm install
+npm start          # or: npm run dev
+```
 
-3. **Start the application:**
-   ```bash
-   npm start
-   ```
+`npm run server-only` starts the MCP server without the desktop UI.
 
 ---
 
-## MCP connection
+## 🔌 MCP connection
 
-Open **Settings → MCP Tunnel**. Select **Local** and click Codex, Claude Code, or Antigravity. OmniDev checks that the client is installed, updates its user config, and switches to Local in the same step. Restart the client and open a workspace in OmniDev before using its tools. To copy the endpoint without configuring a client, save Local mode first.
+Open **Settings → MCP Tunnel**. Select **Local** and click Codex, Claude Code or Antigravity. OmniDev checks that the client is installed, updates its user config and switches to Local in the same step. Restart the client and open a workspace in OmniDev before using its tools. To copy the endpoint without configuring a client, save Local mode first.
 
-For remote clients, select **ngrok**, enter your ngrok authtoken, and save. When the tunnel connects, copy the HTTPS endpoint and follow the in-app instructions for ChatGPT, Claude, or Gemini CLI. Treat the URL as a credential because it contains your MCP access token.
+For remote clients, select **ngrok**, enter your ngrok authtoken and save. When the tunnel connects, copy the HTTPS endpoint and follow the in-app instructions for ChatGPT, Claude or Gemini CLI. Treat the URL as a credential because it contains your MCP access token.
+
+To give someone limited access, create an expiring project key in **Developer Tools → MCP access** instead of sharing the primary URL.
 
 ---
 
-## 🛠️ Available MCP Tools (70+)
+## 🛠️ Available MCP Tools (100+)
 
-| Category | Tool Name | Description |
-|---|---|---|
-| **Context** | `get_project_context` | Retrieves active workspace path, tech stack, and developer notes. |
-| **Context** | `update_project_context` | Automatically records detected localhost URLs, database details, and architecture notes. |
-| **Filesystem** | `read_file` | Reads workspace file contents with line numbers and range slicing. |
-| **Filesystem** | `write_file` | Creates or overwrites files in the workspace (auto-creates directories). |
-| **Filesystem** | `edit_file_replace` | Surgically replaces exact text snippets in an existing file. |
-| **Filesystem** | `list_directory` | Lists directory contents recursively with depth controls. |
-| **Filesystem** | `search_code` | Performs regex or literal text searches across the workspace. |
-| **Filesystem** | `delete_file` | Safely deletes a file or directory inside the workspace. |
-| **Filesystem** | `get_file_info` | Retrieves file metadata (size, created, modified). |
-| **Terminal** | `run_command` | Executes PowerShell/Bash commands with streaming output and assigns a `job_id`. |
-| **Terminal** | `get_job_status` | Checks exit status, duration, and output of a running or completed command. |
-| **Terminal** | `cancel_job` | Terminates an active background process by `job_id`. |
-| **Git** | `git_status` | Returns active branch, staged files, untracked changes, and commit status. |
-| **Git** | `git_diff` | Retrieves git diff of unstaged or staged modifications. |
-| **Git** | `git_commit` | Stages changes and creates a commit with a message. |
-| **Git** | `git_log` | Inspects recent commit history with hashes, authors, and timestamps. |
-| **Git** | `git_branch` | Lists, creates, or switches git branches. |
-| **System** | `get_system_info` | Reports OS, CPU architecture, free RAM, and Node version. |
-| **System** | `check_port` | Checks if local TCP ports (e.g., 3000, 80, 3306, 8080) are available. |
-| **System** | `fetch_http` | Sends HTTP requests to test local development servers or APIs. |
-| **System** | `list_processes` | Lists running OS processes (name, PID, memory), with optional filter. |
-| **System** | `kill_process` | Terminates a process by PID or image name (e.g. a stuck dev server). |
-| **System** | `read_env` | Reads a `.env` file; secret-looking values hidden unless `reveal: true`. |
-| **System** | `notify_user` | Sends a desktop notification to the developer. |
-| **Filesystem** | `edit_file_multi` | Applies several surgical find/replace edits to one file atomically. |
-| **Filesystem** | `move_file` / `copy_file` | Move/rename or copy files & folders inside the workspace. |
-| **Filesystem** | `list_backups` / `restore_backup` | Browse and roll back automatic pre-edit snapshots. |
-| **MySQL** | `mysql_query` | Runs SQL against MySQL/MariaDB (XAMPP) via the `mysql` CLI. |
-| **MySQL** | `mysql_databases` / `mysql_schema` | List databases, tables, and DESCRIBE a table. |
+| Category | Tools |
+|---|---|
+| **Context** | `get_project_context`, `update_project_context` |
+| **Filesystem** | `read_file`, `write_file`, `edit_file_replace`, `edit_file_multi`, `list_directory`, `search_code`, `delete_file`, `move_file`, `copy_file`, `get_file_info`, `compare_files`, `codebase_map`, `format_code`, `lint_code` |
+| **Backups & checkpoints** | `list_backups`, `restore_backup`, `create_checkpoint`, `list_checkpoints`, `restore_checkpoint` |
+| **Terminal & jobs** | `run_command`, `get_job_status`, `get_job_output`, `list_jobs`, `cancel_job`, `run_tests`, `package_manager` |
+| **Git** | `git_status`, `git_diff`, `git_commit`, `git_log`, `git_branch` |
+| **System** | `get_system_info`, `check_port`, `fetch_http`, `list_processes`, `kill_process`, `read_env`, `notify_user` |
+| **Live desktop** | `live_desktop` (start, frame, click, scroll, type, note, stop) |
+| **Browser** | `take_screenshot`, `get_page_text`, `get_page_console_errors`, `click_element` |
+| **MySQL** | `mysql_query`, `mysql_databases`, `mysql_schema` |
+| **SQLite** | `sqlite_query`, `sqlite_schema`, `sqlite_execute_script` |
+| **Docker** | `docker_ps`, `docker_logs`, `docker_compose` |
+| **Scaffolding** | `scaffold_dashboard`, `list_ui_templates` |
+| **Vault** | `vault_set`, `vault_get`, `vault_list`, `vault_delete` |
+| **Reverse engineering** | `re_triage`, `file_identify`, `strings_extract`, `floss_strings`, `hex_dump`, `hash_file`, `fuzzy_hash`, `entropy_analysis`, `pe_info`, `pe_imports`, `elf_info`, `elf_symbols`, `macho_info`, `wasm_info`, `checksec_binary`, `detect_packer`, `upx_unpack`, `find_crypto`, `find_pattern`, `extract_section`, `extract_urls`, `decode_payload`, `xor_bruteforce`, `yara_scan`, `capa_analyze`, `disassemble_bytes`, `run_r2`, `ghidra_decompile`, `frida_ps`, `frida_trace`, `unminify_js`, `install_re_tool` |
+| **APK / JAR / .NET** | `apk_info`, `apk_decode`, `apk_rebuild`, `apk_sign`, `smali_patch`, `jadx_decompile`, `jar_extract`, `jar_rebuild`, `java_compile`, `dotnet_decompile`, `patch_binary` |
 
-> Plus a full **reverse-engineering suite** (`strings_extract`, `hex_dump`, `pe_info`, `elf_info`, `xor_bruteforce`, `yara_scan`, `disassemble_bytes`, `run_r2`, …), **APK / JAR / .NET rebuild** tools (`apk_decode`, `apk_rebuild`, `apk_sign`, `jadx_decompile`, `dotnet_decompile`, `smali_patch`, `patch_binary`, …), and **headless browser** tools (`take_screenshot`, `get_page_text`, `get_page_console_errors`, `click_element`). The live tool count is reported to the AI on every connection.
+Plus any custom plugin tools you add. The live tool count is reported to the AI on every connection.
 
 ---
 
 ## 🧩 Custom Skills & Plugins
 
-OmniDev is fully extensible. Drop a `.js` file in the `plugins/` folder (or click **＋ New skill** in the Skills pane to scaffold one) and it is auto-discovered, hot-reloaded, and exposed to the AI as a new MCP tool — no restart.
+Drop a `.js` file in the `plugins/` folder (or click **＋ New skill** in the Skills pane to scaffold one). It is auto-discovered, hot-reloaded and exposed to the AI as a new MCP tool with no restart.
 
 ```js
 module.exports = {
@@ -229,63 +344,68 @@ module.exports = {
 
 Each skill can be **enabled/disabled** and **configured** from the Skills pane; disabled skills are hidden from the AI. Per-skill config is passed to the handler as `ctx.config`.
 
+**Agent skills.** The Skills pane also lists the SKILL.md skills of Claude Code, Codex and Antigravity. Disabling one parks it in a `.omnidev-disabled-skills` folder so the agent stops loading it (and stops spending tokens on its description); nothing is deleted. **Settings → Custom Skills & Plugins** installs bundled OmniDev skills (such as reverse engineering) into a connected agent.
+
 ---
 
-## 🖥️ Interface (v2)
+## 🔐 Security & sandboxing model
 
-- **Skills & Plugins pane** — custom plugin cards with enable/disable toggles, per-skill config, a "New skill" generator, the plugins folder shortcut, and per-agent (Claude / Codex / Antigravity) skill toggles.
-- **Reverse Engineering pane** — one-click **Set up OmniDev environment** button that provisions a private, no-admin, user-scope toolchain (`%LOCALAPPDATA%\OmniDev\env`), then one-click, on-demand install for external RE tools (radare2, Ghidra, YARA, jadx, Frida, capa, …) with live install status; scans once and caches, with a Refresh to re-check and inline install progress that re-verifies the tool afterward.
-- **OmniDev Skills (Settings → Custom Skills & Plugins)** — install a bundled skill (e.g. reverse engineering) into a connected agent's skills folder; applies after the agent reconnects.
-- **Tools & Permissions pane** — searchable catalog of every registered tool with a per-tool **permission matrix** (Default / Auto / Ask / Deny) that overrides the global mode.
-- **Audit History pane** — a persistent, timestamped log of every tool call (success/failure + duration), written to `.omnidev/audit.log`.
-- **Diff-preview approvals** — file writes/edits show an inline red/green diff in the approval strip before you approve.
-- **Command palette** — press <kbd>Ctrl</kbd>+<kbd>K</kbd> to jump to any pane, action, or tool.
-- **Automatic backups** — every overwrite, surgical edit, and delete snapshots the file to `.omnidev/backups/` first, so changes are reversible via `restore_backup`.
-- **Themes** — Midnight, Graphite, Ocean, and Light (cycle with the Theme button).
+- **Secret path-based token:** only a client with your unique URL (`/mcp/sec_...`) can reach the server. Probes to `/` or other paths get `403 Forbidden`.
+- **Scoped project keys:** expiring keys (1 to 365 days) in read-only or normal mode, shareable by URL or QR, revocable any time, with their own activity labels.
+- **Directory jailing:** tools are locked inside the active workspace; parent paths (`../`) are blocked unless allowed in settings.
+- **Permission engine:**
+  - **Smart Protection (recommended):** safe reads auto-approved; shell commands and file changes ask first, with a sound and an inline red/green diff preview.
+  - **Full Autonomous:** no prompts.
+  - **Strict Manual:** every action asks.
+  - **Per-tool matrix** (Default / Auto / Ask / Deny) in the Tools & Permissions pane overrides the global mode.
+- **Pause and Emergency stop** in MCP access: Pause blocks new tool calls; Emergency stop also rejects pending approvals and tries to cancel tracked jobs and shells.
+- **Protected paths** limit the MCP tool set to direct file operations.
+- **Live desktop consent:** local approval (or your saved setting), the always-visible Sharing pill, automatic timeouts and no recordings on disk.
+- **Audit log:** every tool call is written to `.omnidev/audit.log` (success/failure and duration) and shown in Audit History.
+
+These controls do not isolate an untrusted project or plugin, so only open workspaces and connect clients you trust.
 
 ---
 
 ## ⚙️ Configuration & Storage
 
-OmniDev Studio maintains its configuration locally in the working directory:
-- `.omnidev_settings.json`: Stores tunnel settings, Ngrok authtoken, static domain, active secret token, permission mode, theme, and the per-tool permission matrix.
-- `.omnidev_projects.json`: Stores workspace paths, project names, tech stack tags, and developer environment notes.
-- `.omnidev/plugins.json`: Stores which skills are disabled and their per-skill config.
-- `.omnidev/audit.log`: Append-only JSONL audit trail of every tool call.
-- `.omnidev/backups/`: Automatic pre-edit file snapshots for rollback.
+In development these live in the working directory; installed builds use Electron's per-user data folder.
+- `.omnidev_settings.json`: tunnel settings, ngrok authtoken, static domain, secret token, permission mode, theme, per-tool permission matrix and desktop-control setting.
+- `.omnidev_projects.json`: workspace paths, names, tech-stack tags and developer notes.
+- `.omnidev/plugins.json`: disabled skills and per-skill config.
+- `.omnidev/triggers.json`: automation triggers.
+- `.omnidev/audit.log`: append-only JSONL audit trail.
+- `.omnidev/backups/` and `.omnidev/checkpoints/`: file snapshots and workspace checkpoints.
+- `.omnidev/vault.key`: the local key for the encrypted vault.
+- `%LOCALAPPDATA%\OmniDev\env`: the private reverse-engineering toolchain.
 
 ---
 
 ## 📦 Building the Desktop Executable
 
-Run these commands on Windows after installing dependencies with `npm ci`.
+Run these on Windows after `npm ci`:
 
 ```bash
 npm run build           # Windows setup installer (also npm run build:win)
 npm run build:portable  # Standalone portable Windows executable
+npm run build:obfuscated  # Obfuscated build (light / medium / high variants)
 ```
 
-Both options write branded executables to `dist/` and use the installed Electron runtime for the build machine’s architecture. The setup wizard lets you choose the installation folder and creates Start menu and desktop shortcuts. Desktop builds store settings and workspace history in Electron’s per-user data folder. Add your own ngrok credentials in Settings if you want a public MCP connection.
+Builds go to `dist/` and use the installed Electron runtime for the build machine's architecture. The setup wizard lets you choose the install folder and creates Start menu and desktop shortcuts. Installed builds can start with Windows and check GitHub releases for updates (download asks first).
 
-Electron Builder fetches its Windows packaging tools on the first build. For an offline build with an existing NSIS toolchain, set `ELECTRON_BUILDER_NSIS_DIR` and `ELECTRON_BUILDER_NSIS_RESOURCES_DIR` to the local NSIS and NSIS resources directories.
+Electron Builder fetches its Windows packaging tools on the first build. For an offline build with an existing NSIS toolchain, set `ELECTRON_BUILDER_NSIS_DIR` and `ELECTRON_BUILDER_NSIS_RESOURCES_DIR`.
+
+## 🧪 Tests
+
+```bash
+npm run test:studio                          # file, Git, SQLite, local MCP and hidden-window render tests
+npm run test:maria                           # MariaDB tests (needs MariaDB utilities on PATH)
+node --test scripts/live-desktop-test.cjs    # live desktop (synthetic)
+electron scripts/live-pill-test.cjs          # Sharing pill
+```
 
 ---
 
 ## 📄 License
 
-This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) file for details.
-
-## Live desktop control (Windows x64 Electron)
-
-Refresh the MCP tool list after restarting Studio. Only the primary authenticated connection under unrestricted Studio access can use `live_desktop`. Use a trusted client and private transport. Anyone sharing the primary credential and the returned session secret can act within that session. Scoped clients and standalone servers do not expose this tool.
-
-1. Call `{"action":"start"}`. A local user must approve screen sharing and control. For retries after a lost start response, generate 32 random bytes in the client, send them as a lowercase 64-hex `retryKey` on the initial start and repeat that key on retries. Treat both keys as secrets. The response contains a JPEG and JSON metadata with the session secret, dimensions, sequence and capture completion time in Unix milliseconds.
-2. Include `"session":"<secret>"` on every further call. Reconnect using the same session directly or repeat `start` with that session. The same primary credential plus the session or original retry key reuses the active worker and consent, including a retry during the prompt. A bare second start is refused. Responses include `expiresAt` in Unix milliseconds. Use `frame` for the latest image. Send one action at a time. Use physical primary-screen pixels from the original image.
-3. For example, send `{"action":"scroll","session":"<secret>","x":600,"y":450,"delta":4,"target":"contact form","steps":6}` over the foreground webpage. Positive wheel ticks scroll down. Omit target for one wheel event. A target triggers a bounded local search of foreground UI Automation names before and after scrolling. “Contact form” also matches contact us, contact me and get in touch. Navigation links can match early and inaccessible pages can miss. Inspect the returned image. This does not use OCR or verify form fields.
-4. Use `click` with x and y. The cursor glides for about 45–135 ms depending on distance. Moving it during travel cancels the worker. Add an optional `target` to wait for a visible accessibility label after clicking (polls for about two seconds, subject to provider delay). Inspect the returned image, then `type` with printable text (up to 512 UTF-16 units) after checking focus. Input goes to the actual desktop and can affect other windows. Avoid simultaneous local interaction. Use `note` with up to 200 units of plain text for a four-second click-through message. Stop with `stop` or click the purple Sharing pill at the top center. Clicking anywhere on it revokes access, including both reconnect keys.
-
-A persistent Windows PowerShell worker captures a JPEG after each action (48 ms settling delay for ordinary actions, local waits for targets) and refreshes the latest frame 110 ms after each idle capture completes. MCP sends images only in tool responses. Client image support, network, model turns, display resolution and app rendering affect responsiveness. Request another frame for delayed updates. No frame files or recordings are created by this feature. The receiving client may retain images and text. The bar and note can appear in captures.
-
-Sessions end after five minutes idle or 30 minutes total, on lock, suspend, display changes, access loss or server shutdown. A worker request times out after ten seconds. Windows desktop permissions apply. Elevated apps, secure desktops and protected content may block input or capture. No elevation or permission bypass is attempted.
-
-Run `node --test scripts/live-desktop-test.cjs` and `electron scripts/live-pill-test.cjs` for synthetic tests. The Windows fixture substitutes solid-color pixels, simulated accessibility matches and stub native calls. Timing of mocked calls excludes desktop, MCP transport and model latency.
+This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) file for details.

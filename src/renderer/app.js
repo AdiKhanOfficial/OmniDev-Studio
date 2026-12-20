@@ -186,7 +186,8 @@ function initCodeMirror() {
 // 2. Initial Application Data Loading
 // ========================================================
 async function init() {
-  applyTheme(localStorage.getItem('omnidev-theme') || 'graphite');
+  applyThemeV2(localStorage.getItem('omnidev-theme') || 'graphite');
+  setupRailNav();
   initResizers();
 
   const data = await ipcRenderer.invoke('get-app-state');
@@ -342,23 +343,76 @@ function workspaceFetch(route, options = {}) {
   });
 }
 
-function applyTheme(theme) {
-  const selected = theme === 'graphite' ? 'graphite' : 'midnight';
-  document.documentElement.dataset.theme = selected;
-  const button = document.getElementById('btn-theme');
-  button.textContent = selected === 'graphite' ? 'Graphite' : 'Midnight';
-  button.setAttribute('aria-label', `Theme: ${button.textContent}. Switch theme`);
+// Activity rail: switch panes on press, and show each icon's name on hover/focus.
+function activateRailButton(btn) {
+  document.querySelectorAll('.rail-icon[data-pane]').forEach(b => b.classList.toggle('active', b === btn));
+  document.querySelectorAll('.sidebar-view').forEach(v => v.classList.toggle('active', v.id === btn.dataset.pane));
+}
+
+function setupRailNav() {
+  const rail = document.querySelector('.activity-rail');
+  if (!rail) return;
+  // Runs from init() before the panes' lazy loaders are attached (and before the
+  // app-state IPC round trip), so the pane switch always happens first.
+  rail.querySelectorAll('.rail-icon[data-pane]').forEach(btn => {
+    btn.addEventListener('pointerdown', e => { if (e.button === 0) activateRailButton(btn); });
+    btn.addEventListener('click', () => activateRailButton(btn));
+  });
+
+  // Native title tooltips are slow and the rail clips CSS tooltips, so use one floating label.
+  const tip = document.createElement('div');
+  tip.className = 'rail-tip';
+  tip.setAttribute('role', 'tooltip');
+  tip.hidden = true;
+  document.body.append(tip);
+  const labelOf = btn => {
+    if (btn.title) {
+      btn.dataset.tip = btn.title;
+      btn.setAttribute('aria-label', btn.title);
+      btn.removeAttribute('title');
+    }
+    return btn.dataset.tip || '';
+  };
+  const hide = () => { tip.hidden = true; };
+  const show = btn => {
+    const text = labelOf(btn);
+    if (!text) return hide();
+    tip.textContent = text;
+    tip.hidden = false;
+    const r = btn.getBoundingClientRect();
+    tip.style.left = `${Math.round(r.right + 8)}px`;
+    tip.style.top = `${Math.round(r.top + r.height / 2)}px`;
+  };
+  rail.addEventListener('pointerover', e => { const b = e.target.closest('.rail-icon'); if (b) show(b); });
+  rail.addEventListener('pointerout', e => {
+    const b = e.target.closest('.rail-icon');
+    if (!b || !b.contains(e.relatedTarget)) hide();
+  });
+  rail.addEventListener('focusin', e => { const b = e.target.closest('.rail-icon'); if (b && b.matches(':focus-visible')) show(b); });
+  rail.addEventListener('focusout', hide);
+  rail.addEventListener('scroll', hide);
+  window.addEventListener('blur', hide);
+}
+
+// Bottom panel starts collapsed; it opens for terminal output unless the user collapsed it.
+let panelUserCollapsed = false;
+function expandBottomPanel() {
+  if (!bottomPanel.classList.contains('collapsed')) return;
+  bottomPanel.classList.remove('collapsed');
+  btnTogglePanel.setAttribute('aria-expanded', 'true');
+  if (cmEditor) requestAnimationFrame(() => cmEditor.refresh());
 }
 
 function selectPanel(id) {
-  bottomPanel.classList.remove('collapsed');
-  btnTogglePanel.setAttribute('aria-expanded', 'true');
+  panelUserCollapsed = false;
+  expandBottomPanel();
   document.querySelectorAll('.p-tab').forEach(tab => tab.classList.toggle('active', tab.dataset.panel === id));
   document.querySelectorAll('.panel-screen').forEach(panel => panel.classList.toggle('active', panel.id === id));
   if (cmEditor) requestAnimationFrame(() => cmEditor.refresh());
 }
 
 function appendTerminal(text) {
+  if (!panelUserCollapsed) expandBottomPanel();
   pendingTerminal = (pendingTerminal + text).slice(-outputLimit);
   if (terminalFrame) return;
   terminalFrame = requestAnimationFrame(() => {
@@ -525,6 +579,78 @@ function renderHubFiles() {
   }
 }
 hubSearch.oninput = renderHubFiles;
+
+// Home: Git changes and recently opened files for the active workspace
+const hubChanges = document.getElementById('hub-changes');
+const hubRecentFiles = document.getElementById('hub-recent-files');
+const GIT_CHANGE_LABELS = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', C: 'Copied', U: 'Conflict', T: 'Type changed', '??': 'Untracked' };
+function hubRow(name, sub, badge, onClick) {
+  const row = document.createElement('button');
+  const label = document.createElement('span');
+  const small = document.createElement('small');
+  label.textContent = name;
+  small.textContent = sub;
+  label.append(small);
+  if (badge) {
+    const mark = document.createElement('em');
+    mark.className = 'hub-badge';
+    mark.dataset.kind = badge.kind;
+    mark.textContent = badge.text;
+    mark.title = badge.title;
+    row.append(mark);
+  }
+  row.append(label);
+  row.title = sub || name;
+  if (onClick) row.onclick = onClick;
+  else row.disabled = true;
+  return row;
+}
+function hubNote(box, text) {
+  const p = document.createElement('p');
+  p.className = 'hub-empty';
+  p.textContent = text;
+  box.append(p);
+}
+// status: undefined = loading, null = no Git info, array = `git status --porcelain` lines
+function renderHubChanges(status) {
+  if (!hubChanges) return;
+  hubChanges.replaceChildren();
+  const count = document.getElementById('hub-changes-count');
+  count.textContent = Array.isArray(status) && status.length ? String(status.length) : '';
+  if (!state.activeProject) return;
+  if (status === undefined) return hubNote(hubChanges, 'Checking Git status…');
+  if (!Array.isArray(status)) return hubNote(hubChanges, 'No Git repository in this folder.');
+  if (!status.length) return hubNote(hubChanges, 'Working tree clean.');
+  for (const line of status.slice(0, 8)) {
+    const code = line.slice(0, 2).trim() || '?';
+    const rel = line.slice(3);
+    const isDir = rel.endsWith('/');
+    const name = (isDir ? rel.slice(0, -1) : rel).split('/').pop() + (isDir ? '/' : '');
+    const kind = code === '??' ? '??' : code[0];
+    const canOpen = !isDir && !code.includes('D');
+    hubChanges.append(hubRow(name, rel, { text: code, kind, title: GIT_CHANGE_LABELS[kind] || code }, canOpen ? () => openFile(rel, name) : null));
+  }
+  if (status.length > 8) hubNote(hubChanges, `+${status.length - 8} more changed`);
+}
+const recentFilesKey = () => 'omnidev-recent-files:' + (state.activeProject?.path || '');
+function readRecentFiles() {
+  try { return JSON.parse(localStorage.getItem(recentFilesKey()) || '[]'); } catch (_) { return []; }
+}
+function rememberRecentFile(path, name) {
+  if (!state.activeProject || !path) return;
+  const key = path.replaceAll('\\', '/');
+  const list = [{ path, name }, ...readRecentFiles().filter(f => f.path.replaceAll('\\', '/') !== key)].slice(0, 6);
+  localStorage.setItem(recentFilesKey(), JSON.stringify(list));
+  renderHubRecentFiles();
+}
+function renderHubRecentFiles() {
+  if (!hubRecentFiles) return;
+  hubRecentFiles.replaceChildren();
+  if (!state.activeProject) return;
+  const list = readRecentFiles();
+  if (!list.length) return hubNote(hubRecentFiles, 'Files you open will show here.');
+  for (const f of list) hubRecentFiles.append(hubRow(f.name, f.path, null, () => openFile(f.path, f.name)));
+}
 document.getElementById('hub-command').onclick = openPalette;
 document.getElementById('hub-notes').onclick = () => document.getElementById('btn-trigger-edit-notes').click();
 document.getElementById('hub-refresh').onclick = () => loadFileTree();
@@ -536,6 +662,8 @@ async function loadFileTree() {
   if (hubSearch.dataset.project !== state.activeProject?.path) hubSearch.value = "";
   hubSearch.dataset.project = state.activeProject?.path || "";
   indexWorkspace([], "Loading files...");
+  renderHubRecentFiles();
+  renderHubChanges();
   treeRequest?.abort();
   if (!state.activeProject) {
     state.fileTree = [];
@@ -554,7 +682,7 @@ async function loadFileTree() {
     desk.markGit();
     indexWorkspace(state.fileTree);
   } catch (e) {
-    if (!request.signal.aborted) indexWorkspace([], "Files unavailable. Refresh to retry.");
+    if (!request.signal.aborted) { indexWorkspace([], "Files unavailable. Refresh to retry."); renderHubChanges(null); }
     if (!request.signal.aborted) explorerFileTree.textContent = `Could not load files: ${e.message}`;
   }
 }
@@ -632,7 +760,7 @@ function getFileIcon(node) {
 }
 
 async function openFile(relPath, fileName) {
-  try { await desk.open(relPath,fileName); } catch(e) {showToast(e.message)}
+  try { await desk.open(relPath,fileName); rememberRecentFile(relPath, fileName); } catch(e) {showToast(e.message)}
 }
 
 function getEditorMode(fileName) {
@@ -1085,11 +1213,7 @@ function setupEventListeners() {
       saveCurrentFile();
     }
   });
-  document.getElementById('btn-theme').onclick = () => {
-    const theme = document.documentElement.dataset.theme === 'midnight' ? 'graphite' : 'midnight';
-    applyTheme(theme);
-    localStorage.setItem('omnidev-theme', theme);
-  };
+  // Theme button cycling is wired in setupV2Features (all five themes).
 
   // Brand Logo -> Show Welcome Screen / Workspace List
   btnBrandHome.title = 'Home';
@@ -1359,16 +1483,7 @@ function setupEventListeners() {
     };
   }
 
-  // Activity Rail Navigation
-  document.querySelectorAll('.rail-icon[data-pane]').forEach(btn => {
-    btn.onclick = () => {
-      document.querySelectorAll('.rail-icon[data-pane]').forEach(b => b.classList.remove('active'));
-      document.querySelectorAll('.sidebar-view').forEach(v => v.classList.remove('active'));
-      btn.classList.add('active');
-      const pane = document.getElementById(btn.dataset.pane);
-      if (pane) pane.classList.add('active');
-    };
-  });
+  // Activity Rail Navigation is wired early in setupRailNav().
 
   // Edit Developer Notes Modal
   btnTriggerEditNotes.onclick = () => {
@@ -1508,6 +1623,7 @@ function setupEventListeners() {
   };
   btnTogglePanel.onclick = () => {
     const collapsed = bottomPanel.classList.toggle('collapsed');
+    panelUserCollapsed = collapsed;
     btnTogglePanel.setAttribute('aria-expanded', String(!collapsed));
     setTimeout(() => { if (cmEditor) cmEditor.refresh(); }, 50);
   };
@@ -1710,8 +1826,9 @@ function setupEventListeners() {
   // Window maximized state toggle for icon
   ipcRenderer.on('window-maximized-state', (event, isMax) => {
     if (btnWinMax) {
-      btnWinMax.innerHTML = isMax ? '&#x274F;' : '&#x25A1;';
+      btnWinMax.classList.toggle('is-max', Boolean(isMax));
       btnWinMax.title = isMax ? 'Restore Window' : 'Maximize Window';
+      btnWinMax.setAttribute('aria-label', isMax ? 'Restore window' : 'Maximize window');
     }
   });
 }
@@ -1746,7 +1863,7 @@ function applyThemeV2(theme) {
   document.documentElement.dataset.theme = t;
   const b = document.getElementById('btn-theme');
   if (b) {
-    b.textContent = V2_THEME_LABELS[t];
+    b.title = `Theme: ${V2_THEME_LABELS[t]} (click to switch)`;
     b.setAttribute('aria-label', `Theme: ${V2_THEME_LABELS[t]}. Switch theme`);
   }
   localStorage.setItem('omnidev-theme', t);
