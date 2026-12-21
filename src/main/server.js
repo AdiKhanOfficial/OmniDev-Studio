@@ -293,7 +293,7 @@ class ServerManager {
 
           for (const item of list) {
             if (res.destroyed) break;
-            if (item.name === 'node_modules' || item.name === '.git' || item.name === '.venv') {
+            if (item.name === 'node_modules' || item.name === '.git' || item.name === '.venv' || item.name === '.omnidev' || /^\.omnidev_/i.test(item.name)) {
               nodes.push({
                 name: item.name,
                 path: path.relative(wsPath, path.join(dir, item.name)).replace(/\\/g, '/'),

@@ -1482,7 +1482,7 @@ const desk = (() => {
     const desktop = wbBox(
       'wb-card',
       wbBox('wb-line wb-between', node('h3', 'Desktop'), node('span', info.version, 'wb-chip')),
-      row(check('Start with Windows', info.startup, (v) => call('startup', { value: v }))),
+      info.packaged ? row(check('Start with Windows', info.startup, (v) => call('startup', { value: v }))) : '',
       row(
         check('Notify when jobs finish', prefs.notify, (v) => {
           prefs.notify = v;
