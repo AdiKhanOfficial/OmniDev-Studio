@@ -1,6 +1,19 @@
-const { app, BrowserWindow, ipcMain, dialog, Notification, Tray, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Notification, Tray, Menu, shell, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
+
+// The app icon for the window + taskbar. Prefer the multi-resolution .ico on
+// Windows (crisp at every taskbar DPI); fall back to the PNG elsewhere.
+function loadAppIcon() {
+  const ico = path.join(__dirname, '../../assets/icon.ico');
+  const png = path.join(__dirname, '../../assets/icon.png');
+  const file = (process.platform === 'win32' && fs.existsSync(ico)) ? ico
+    : (fs.existsSync(png) ? png : (fs.existsSync(ico) ? ico : null));
+  if (!file) return null;
+  const img = nativeImage.createFromPath(file);
+  return img.isEmpty() ? null : img;
+}
+const appIcon = loadAppIcon();
 
 app.setName('OmniDev Studio');
 
@@ -79,15 +92,13 @@ app.on('web-contents-created', (event, contents) => {
 });
 
 function createWindow() {
-  const iconPath = path.join(__dirname, '../../assets/icon.png');
-
   mainWindow = new BrowserWindow({
     width: 1320,
     height: 880,
     minWidth: 1020,
     minHeight: 680,
     frame: false, // Frameless custom window control bar
-    icon: fs.existsSync(iconPath) ? iconPath : undefined,
+    icon: appIcon || undefined,
     title: 'OmniDev Studio - AI Local Development Agent',
     backgroundColor: '#11111a',
     webPreferences: {
@@ -99,6 +110,12 @@ function createWindow() {
     },
     autoHideMenuBar: true
   });
+
+  // Windows sometimes keeps the taskbar button's icon from before the window
+  // icon applied — set it again explicitly so the taskbar shows our icon.
+  if (appIcon && process.platform === 'win32') {
+    try { mainWindow.setIcon(appIcon); } catch { /* ignore */ }
+  }
 
   mainWindow.webContents.on('will-navigate', e => e.preventDefault());
   mainWindow.webContents.setWindowOpenHandler(() => ({action:'deny'}));
