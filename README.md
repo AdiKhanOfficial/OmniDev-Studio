@@ -196,13 +196,25 @@ Store API keys, DB passwords and tokens encrypted at rest with AES-256-GCM (`vau
 | `click` | Moves the cursor with a short glide to pixel `x, y` and clicks. An optional `target` waits up to about 2 s for a visible accessibility label to appear. |
 | `scroll` | Sends mouse-wheel ticks at `x, y` (`delta` up to ±20, positive scrolls down). With a `target`, it scrolls in up to 12 steps until a matching accessible section shows (for example "contact form" also matches "contact us" and "get in touch"). |
 | `type` | Types up to 512 characters of printable text into the focused field. |
+| `key` | Press and release one key or chord, such as `Enter`, `Ctrl+A`, `Shift+Tab`, `Alt+Left` or `Ctrl+Shift+ArrowRight`. |
+| `sequence` | Run up to 12 keyboard steps in one request and return one final screenshot. Each item in `inputs` must contain exactly one `key` or `text`. The combined text limit is 512 UTF-16 units. |
 | `note` | Shows a click-through on-screen note (up to 200 characters) for four seconds, so the AI can tell you what it's doing. |
 | `stop` | Ends the session and revokes access. |
 
-Every action returns a fresh JPEG of the screen together with metadata (dimensions, sequence number, capture time), so the AI always checks the result before its next step.
+For example, after verifying the focused field, select its contents, replace them, and move to the next field in one MCP call.
+
+```json
+{"action":"sequence","session":"<session>","inputs":[{"key":"Ctrl+A"},{"text":"Example"},{"key":"Tab"}]}
+```
+
+Use `key` with a single `key` string for individual shortcuts. Supported keys include letters, digits, F1–F12, arrows, Home, End, PageUp, PageDown, Insert, Delete, Backspace, Escape, Space, Enter and Tab. Modifiers are Ctrl, Alt and Shift. For literal punctuation and Unicode, use `text` with the `type` action.
+
+Use a sequence only for predictable edits within one foreground window. The worker checks the foreground window before each step, but focus inside that window can change. A failed sequence may have applied some inputs. Inspect the state before retrying. Use separate calls when a shortcut opens a dialog, submits a form or requires visual confirmation.
+
+Input actions return a post-action JPEG with dimensions, capture completion time, sequence number, and `workerMs` for local processing including image encoding and worker communication. Network and AI response times are separate. Request another frame if the app is still rendering.
 
 **How it feels**
-- A persistent PowerShell worker captures the primary display and reuses its buffers. Frames are JPEG quality 55 and refresh every 50 ms after an idle capture, roughly 15 to 18 frames per second on a typical machine. Actions settle for 16 ms before the next capture.
+- A persistent PowerShell worker captures the primary display and reuses its buffers. Frames are JPEG quality 55 and refresh every 50 ms after an idle capture. Actions settle for 16 ms before the next capture.
 - Real responsiveness also depends on your client, network, model turns, display resolution and how fast apps render.
 
 **Consent and control**
@@ -304,7 +316,7 @@ To give someone limited access, create an expiring project key in **Developer To
 | **Terminal & jobs** | `run_command`, `get_job_status`, `get_job_output`, `list_jobs`, `cancel_job`, `run_tests`, `package_manager` |
 | **Git** | `git_status`, `git_diff`, `git_commit`, `git_log`, `git_branch` |
 | **System** | `get_system_info`, `check_port`, `fetch_http`, `list_processes`, `kill_process`, `read_env`, `notify_user` |
-| **Live desktop** | `live_desktop` (start, frame, click, scroll, type, note, stop) |
+| **Live desktop** | `live_desktop` (start, frame, click, scroll, type, key, sequence, note, stop) |
 | **Browser** | `take_screenshot`, `get_page_text`, `get_page_console_errors`, `click_element` |
 | **MySQL** | `mysql_query`, `mysql_databases`, `mysql_schema` |
 | **SQLite** | `sqlite_query`, `sqlite_schema`, `sqlite_execute_script` |

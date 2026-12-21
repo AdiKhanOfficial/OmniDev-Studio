@@ -38,6 +38,29 @@ public static class LiveInput {
   }
   if(!GetCursorPos(out now)||now.x!=x||now.y!=y)throw new Exception("Cursor constrained");
  }
+ [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+ public static void Chord(ushort[] keys) {
+  foreach(int modifier in new[]{16,17,18,91,92})
+   if(GetAsyncKeyState(modifier)<0) throw new Exception("Release held modifiers");
+  var events=new Input[keys.Length*2];
+  for(int i=0;i<keys.Length;i++){
+   ushort key=keys[i];
+   uint flags=((key>=33 && key<=40)||key==45||key==46)?1u:0u;
+   events[i]=new Input{type=1,vk=key,flags=flags};
+   events[events.Length-1-i]=new Input{type=1,vk=key,flags=flags|2u};
+  }
+  int size=Marshal.SizeOf(typeof(Input));
+  uint sent=SendInput((uint)events.Length,events,size);
+  if(sent!=events.Length){
+   if(sent>0){
+    int held=Math.Min((int)sent,events.Length-(int)sent);
+    var release=new Input[held];
+    Array.Copy(events,events.Length-held,release,0,held);
+    SendInput((uint)held,release,size);
+   }
+   throw new Exception("Key input denied");
+  }
+ }
  public static void Send(string text,int wheel) {
  var list=new System.Collections.Generic.List<Input>();
  if(!String.IsNullOrEmpty(text)) {
@@ -89,6 +112,18 @@ while($line=[Console]::ReadLine()){
  $h=[LiveInput]::GetSystemMetrics(1)
  if($a.width -and ($w -ne $a.width -or $h -ne $a.height)){throw 'Display changed'}
  $found=$false
+ if($a.action -eq 'key'){[LiveInput]::Chord($a.keys)}
+ if($a.action -eq 'sequence'){
+  $window=[LiveInput]::GetForegroundWindow()
+  $first=$true
+  foreach($entry in $a.inputs){
+   if(!$first){Start-Sleep -Milliseconds 12}
+   $first=$false
+   if($window -eq [IntPtr]::Zero -or [LiveInput]::GetForegroundWindow() -ne $window){throw 'Foreground changed'}
+   if($entry.keys){[LiveInput]::Chord($entry.keys)}
+   else{[LiveInput]::Send($entry.text,0)}
+  }
+ }
  if($a.action -eq 'type'){[LiveInput]::Send($a.text,0)}
  if($a.action -in 'click','scroll'){
   $display=[Windows.Rect]::new(0,0,$w,$h)

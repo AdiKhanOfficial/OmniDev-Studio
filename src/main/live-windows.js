@@ -55,6 +55,51 @@ function showNote(Window, bounds, text) {
   win.once("closed", () => clearTimeout(timer));
   return win;
 }
+function compile() {
+  const fs = require("fs");
+  const path = require("path");
+  const cp = require("child_process");
+  const src = path.join(__dirname, "live-worker.cs");
+  const { app } = require("electron");
+  const dir = app.isPackaged ? app.getPath("userData") : __dirname;
+  const exe = path.join(dir, "live-worker.exe");
+  try {
+    const srcStat = fs.statSync(src);
+    const exeStat = fs.statSync(exe);
+    if (exeStat.mtimeMs > srcStat.mtimeMs) return exe;
+  } catch {}
+  const csc = path.join(
+    process.env.SystemRoot,
+    "Microsoft.NET/Framework64/v4.0.30319/csc.exe",
+  );
+  const ref = path.join(
+    process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)",
+    "Reference Assemblies/Microsoft/Framework/.NETFramework/v4.0",
+  );
+  const result = cp.spawnSync(
+    csc,
+    [
+      "/nologo",
+      "/optimize+",
+      "/platform:x64",
+      "/target:exe",
+      "/out:" + exe,
+      "/r:System.Drawing.dll",
+      "/r:" + path.join(ref, "UIAutomationClient.dll"),
+      "/r:" + path.join(ref, "UIAutomationTypes.dll"),
+      "/r:" + path.join(ref, "WindowsBase.dll"),
+      src,
+    ],
+    { timeout: 30000, windowsHide: true },
+  );
+  if (result.status !== 0)
+    throw Error(
+      "Failed to compile live worker: " +
+        ((result.stderr && result.stderr.toString()) || "exit " + result.status),
+    );
+  return exe;
+}
+
 async function open(stop, active) {
   const {
     BrowserWindow,
@@ -70,7 +115,7 @@ async function open(stop, active) {
       title: "OmniDev Studio",
       message: "Allow the primary MCP client to see and control your desktop?",
       detail:
-        "Shares continuous primary screen images, reads foreground accessibility labels and allows clicks, scrolling, typing and AI notes. Sensitive content may reach a remote client. This client may reconnect without another prompt while Sharing is visible. Click the purple Sharing pill to stop and revoke access. Ends after 5 minutes idle or 30 minutes total.\n\nTip: Enable 'Allow desktop control' in Settings to skip this prompt.",
+        "Shares continuous primary screen images, reads foreground accessibility labels and allows clicks, scrolling, typing, keyboard shortcuts, short key sequences and AI notes. Sensitive content may reach a remote client. This client may reconnect without another prompt while Sharing is visible. Click the purple Sharing pill to stop and revoke access. Ends after 5 minutes idle or 30 minutes total.\n\nTip: Enable 'Allow desktop control' in Settings to skip this prompt.",
       buttons: ["Deny", "Allow sharing and control"],
       defaultId: 0,
       cancelId: 0,
@@ -132,40 +177,41 @@ async function open(stop, active) {
     if (!active() || closed) throw Error("Session cancelled");
     bar.showInactive();
     if (!bar.isVisible()) throw Error("Indicator unavailable");
-    const script = require("fs").readFileSync(
-      require("path").join(__dirname, "live-input.ps1"),
-      "utf8",
-    );
-    child = require("child_process").spawn(
-      require("path").join(
-        process.env.SystemRoot,
-        "System32/WindowsPowerShell/v1.0/powershell.exe",
-      ),
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-EncodedCommand",
-        Buffer.from(script, "utf16le").toString("base64"),
-      ],
-      { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] },
-    );
+
+    let exe;
+    try {
+      exe = compile();
+    } catch (compileErr) {
+      // Fallback to PowerShell if compilation fails
+      return openLegacy(stop, active, bar, bounds, events, close, end);
+    }
+
+    child = require("child_process").spawn(exe, [], {
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "ignore"],
+    });
     child.on("error", end).once("exit", end);
     child.stdin.on("error", end);
-    require("readline")
-      .createInterface({ input: child.stdout })
-      .on("line", (line) => {
-        const [w, h, found, data] = line.split(" ");
-        if (!pending || !data?.startsWith("/9j/") || !(+w > 0 && +h > 0))
-          return end();
+
+    // Binary protocol reader
+    let buf = Buffer.alloc(0);
+    child.stdout.on("data", (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      while (buf.length >= 13 && pending) {
+        const w = buf.readUInt32LE(0);
+        const h = buf.readUInt32LE(4);
+        const found = buf[8] !== 0;
+        const len = buf.readUInt32LE(9);
+        if (buf.length < 13 + len) break;
+        const data = buf.toString("base64", 13, 13 + len);
+        buf = buf.subarray(13 + len);
+        if (!(w > 0 && h > 0 && len > 0)) { end(); return; }
         clearTimeout(pending.timer);
-        pending.resolve({
-          width: +w,
-          height: +h,
-          found: found === "True",
-          data,
-        });
+        pending.resolve({ width: w, height: h, found, data });
         pending = null;
-      });
+      }
+    });
+
     return {
       close,
       note(text) {
@@ -176,7 +222,7 @@ async function open(stop, active) {
         if (closed || pending || !bar.isVisible())
           throw Error("Desktop unavailable");
         return new Promise((resolve, reject) => {
-          pending = { resolve, reject, timer: setTimeout(end, 6000) };
+          pending = { resolve, reject, timer: setTimeout(end, 8000) };
           child.stdin.write(
             Buffer.from(JSON.stringify(cmd)).toString("base64") + "\n",
           );
@@ -187,5 +233,60 @@ async function open(stop, active) {
     close();
     throw e;
   }
+}
+
+function openLegacy(stop, active, bar, bounds, events, close, end) {
+  let note, child, pending;
+  const script = require("fs").readFileSync(
+    require("path").join(__dirname, "live-input.ps1"),
+    "utf8",
+  );
+  child = require("child_process").spawn(
+    require("path").join(
+      process.env.SystemRoot,
+      "System32/WindowsPowerShell/v1.0/powershell.exe",
+    ),
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-EncodedCommand",
+      Buffer.from(script, "utf16le").toString("base64"),
+    ],
+    { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] },
+  );
+  child.on("error", end).once("exit", end);
+  child.stdin.on("error", end);
+  require("readline")
+    .createInterface({ input: child.stdout })
+    .on("line", (line) => {
+      const [w, h, found, data] = line.split(" ");
+      if (!pending || !data?.startsWith("/9j/") || !(+w > 0 && +h > 0))
+        return end();
+      clearTimeout(pending.timer);
+      pending.resolve({
+        width: +w,
+        height: +h,
+        found: found === "True",
+        data,
+      });
+      pending = null;
+    });
+  return {
+    close,
+    note(text) {
+      note?.destroy();
+      note = showNote(require("electron").BrowserWindow, bounds, text);
+    },
+    run(cmd) {
+      if (!child || pending || !bar.isVisible())
+        throw Error("Desktop unavailable");
+      return new Promise((resolve, reject) => {
+        pending = { resolve, reject, timer: setTimeout(end, 6000) };
+        child.stdin.write(
+          Buffer.from(JSON.stringify(cmd)).toString("base64") + "\n",
+        );
+      });
+    },
+  };
 }
 module.exports = { open, showNote, indicator };
