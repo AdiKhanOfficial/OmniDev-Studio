@@ -827,6 +827,11 @@ const desk = (() => {
         tabs,
         node('span', null, 'wb-spacer'),
         btn('↻ Refresh', () => show('Activity')),
+        btn('Clear', async () => {
+          if (!confirm('Clear all activity logs for this workspace?')) return;
+          await call('clear-events');
+          show('Activity');
+        }, 'danger'),
         btn('Recovery', () => show('Recovery')),
       ),
       list,
@@ -894,6 +899,16 @@ const desk = (() => {
       pane,
       list,
     );
+    const pending = entries.filter(r => !r.undone && !r.accepted);
+    if (pending.length) {
+      list.append(wbBox('wb-line', node('span', null, 'wb-spacer'),
+        btn('Accept All (' + pending.length + ')', async () => {
+          if (!confirm('Accept all ' + pending.length + ' pending changes?')) return;
+          await call('review', { action: 'acceptAll' });
+          show('Review');
+        }, 'accent'),
+      ));
+    }
     const cards = new Map();
     for (const r of entries) {
       const run = async (action) => {

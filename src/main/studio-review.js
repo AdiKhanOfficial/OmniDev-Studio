@@ -81,6 +81,14 @@ function review(a) {
       ...r,
       kind: !before ? 'Created' : !after ? 'Deleted' : 'Modified',
     }));
+  if (a.action === 'acceptAll') {
+    let count = 0;
+    for (const r of rows) {
+      if (!r.accepted && !r.undone) { r.accepted = true; count++; }
+    }
+    persist(all);
+    return count;
+  }
   const row = rows.find((r) => r.id === a.id);
   if (!row) throw Error('Change no longer available');
   if (a.action === 'accept') {

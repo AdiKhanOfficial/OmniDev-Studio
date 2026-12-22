@@ -235,6 +235,11 @@ module.exports = {
   guard,
   before,
   session,
+  clearEvents() {
+    const r = root();
+    load().events = load().events.filter(e => e.root !== r);
+    save();
+  },
   pause(value) {
     load().paused = !!value;
     save();

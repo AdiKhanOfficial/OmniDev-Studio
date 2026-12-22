@@ -321,7 +321,7 @@ function install(getWindow) {
       return;
     }
     if (a.op === 'updates') {
-      if (!app.isPackaged) throw Error('Updates require an installed release');
+      if (!app.isPackaged) return 'Updates are only available in the installed release.';
       const u = require('electron-updater').autoUpdater;
       u.autoDownload = false;
       u.on('error', () => {});
@@ -365,6 +365,8 @@ function install(getWindow) {
         return terminal(a, win);
       case 'summary':
         return access.summary();
+      case 'clear-events':
+        return access.clearEvents();
       case 'policy':
         return access.configure(a);
       case 'issue':
