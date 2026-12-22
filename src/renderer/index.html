@@ -416,6 +416,8 @@
 
         <!-- Pane 7: Database Browser -->
         <div class="sidebar-view" id="pane-db">
+          <!-- Discovery view -->
+          <div id="db-discover-view">
           <div class="view-header">
             <span class="view-title">Database browser</span>
             <button class="action-btn" id="btn-db-connect" title="Re-scan this project for databases">
@@ -450,6 +452,32 @@
           </div>
           <div class="db-tables" id="db-tables"></div>
           </details>
+          </div>
+          <!-- Table results view -->
+          <div id="db-table-view" hidden>
+            <div class="view-header">
+              <button class="action-btn" id="btn-db-back" title="Back to tables" style="font-size:16px;margin-right:4px">←</button>
+              <span class="view-title" id="db-table-name">Table</span>
+              <button class="action-btn" id="btn-db-refresh-tbl" title="Refresh">↻</button>
+            </div>
+            <div class="dbtv-toolbar">
+              <input type="text" class="db-input dbtv-filter" id="db-filter-input" placeholder="Filter rows…">
+              <div class="dbtv-sql-row">
+                <input type="text" class="db-input font-mono dbtv-sql" id="db-sql-input" placeholder="SELECT * FROM …">
+                <button class="btn btn-xs btn-primary" id="btn-db-run-sql">Run</button>
+              </div>
+              <div class="dbtv-meta-row">
+                <span class="dbtv-row-count" id="db-row-count">0 rows</span>
+                <select class="db-input dbtv-limit" id="db-limit-select">
+                  <option value="50">50</option>
+                  <option value="100" selected>100</option>
+                  <option value="500">500</option>
+                  <option value="1000">1000</option>
+                </select>
+              </div>
+            </div>
+            <div class="dbtv-results" id="db-results-table"></div>
+          </div>
         </div>
       </aside>
 

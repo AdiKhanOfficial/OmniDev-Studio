@@ -2214,13 +2214,6 @@ button.tree-row:not(:hover):not(.selected) { background: transparent; }
   --border:#274b6b; --border-focus:#5fc8ff; --text-main:#cfe3f5; --text-bright:#f0f8ff;
   --text-muted:#8fb0cc; --blue:#2a6f97; --blue-hover:#8fd4ff; --brand-accent:#5fc8ff; --accent-action-hover:#2a6f97;
 }
-:root[data-theme="light"] {
-  color-scheme: light;
-  --bg-app:#f4f4f8; --bg-header:#e9e9f1; --bg-sidebar:#ececf3; --bg-editor:#ffffff;
-  --bg-panel:#ececf3; --bg-statusbar:#e9e9f1; --bg-card:#ffffff; --bg-hover:#e0e0ee;
-  --border:#d4d4e2; --border-focus:#6249bd; --text-main:#2a2a3a; --text-bright:#15151f;
-  --text-muted:#6a6a80; --blue:#6249bd; --blue-hover:#4a37a0; --brand-accent:#6249bd; --accent-action-hover:#4a37a0;
-}
 
 /* Tools pane — category groups */
 .tools-group { border-bottom: 1px solid var(--border); }
@@ -2260,6 +2253,20 @@ button.tree-row:not(:hover):not(.selected) { background: transparent; }
 .db-grid { width:100%; border-collapse:collapse; font-size:12px; }
 .db-grid th, .db-grid td { border:1px solid var(--border); padding:4px 8px; text-align:left; white-space:nowrap; }
 .db-grid th { background:var(--bg-panel); position:sticky; top:0; color:var(--text-bright); }
+
+/* DB table view (sidebar) */
+.dbtv-toolbar { display:flex; flex-direction:column; gap:6px; padding:8px 10px; border-bottom:1px solid var(--border); }
+.dbtv-filter { font-size:12px; }
+.dbtv-sql-row { display:flex; gap:4px; }
+.dbtv-sql { flex:1; font-size:11.5px; padding:4px 6px; }
+.dbtv-meta-row { display:flex; align-items:center; justify-content:space-between; }
+.dbtv-row-count { font-size:11px; color:var(--text-muted); }
+.dbtv-limit { width:auto; font-size:11px; padding:2px 4px; }
+.dbtv-results { flex:1; overflow:auto; border-top:1px solid var(--border); }
+.dbtv-results .db-grid { font-size:11px; }
+.dbtv-results .db-grid th, .dbtv-results .db-grid td { padding:3px 6px; max-width:180px; overflow:hidden; text-overflow:ellipsis; }
+.dbtv-results .db-grid td:hover { white-space:normal; word-break:break-all; }
+#db-table-view { display:flex; flex-direction:column; height:100%; }
 
 /* Automation & safety lists */
 .auto-list { display:flex; flex-direction:column; gap:6px; margin-top:8px; }

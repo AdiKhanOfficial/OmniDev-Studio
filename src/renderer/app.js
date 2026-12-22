@@ -1855,8 +1855,8 @@ document.addEventListener('DOMContentLoaded', init);
 // ========================================================
 // 12. v2 — Skills, Tools Catalog, Audit, Command Palette
 // ========================================================
-const V2_THEMES = ['midnight', 'graphite', 'ocean', 'light', 'oled'];
-const V2_THEME_LABELS = { midnight: 'Midnight', graphite: 'Graphite', ocean: 'Ocean', light: 'Light', oled: 'OLED' };
+const V2_THEMES = ['midnight', 'graphite', 'ocean', 'oled'];
+const V2_THEME_LABELS = { midnight: 'Midnight', graphite: 'Graphite', ocean: 'Ocean', oled: 'OLED' };
 
 function applyThemeV2(theme) {
   const t = V2_THEMES.includes(theme) ? theme : 'midnight';
@@ -2494,6 +2494,7 @@ function resetProjectTools() {
   dbDiscovery = null; dbDiscoveredFor = null;
   document.getElementById('db-tables').replaceChildren();
   document.getElementById('modal-db-results').style.display = 'none';
+  showDbTableView(false);
   for (const [id, value] of Object.entries({'db-mysql-host':'127.0.0.1','db-mysql-port':'3306','db-mysql-user':'root','db-mysql-pass':'','db-mysql-db':'','db-sqlite-file':'app.db'})) document.getElementById(id).value = value;
   refreshCheckpoints();
   if (paneActive('pane-db')) dbDiscover();
@@ -2910,29 +2911,54 @@ async function runDbQuery(sql) {
   return desk.query(sql);
 }
 
+let dbAllRows = [];
+let dbCurrentTable = '';
+
 function renderDbResult(res) {
   queueMicrotask(()=>desk.display(res));
   const out = document.getElementById('db-results-table');
   const rows = (res && res.rows) || [];
+  dbAllRows = rows;
+  document.getElementById('db-row-count').textContent = rows.length + ' row' + (rows.length !== 1 ? 's' : '');
   if (!rows.length) {
     out.innerHTML = `<div class="empty-placeholder-sm">${escapeHtml((res && res.message) || '0 rows.')}</div>`;
     return;
   }
+  renderFilteredRows(rows, document.getElementById('db-filter-input').value);
+}
+
+function renderFilteredRows(rows, filter) {
+  const out = document.getElementById('db-results-table');
+  const f = (filter || '').toLowerCase().trim();
+  const filtered = f ? rows.filter(r => Object.values(r).some(v => String(v ?? '').toLowerCase().includes(f))) : rows;
+  if (!filtered.length) {
+    out.innerHTML = `<div class="empty-placeholder-sm">No rows match filter.</div>`;
+    return;
+  }
   const cols = Object.keys(rows[0]);
-  const note = rows.length > 200 ? `<div class="empty-placeholder-sm">Showing first 200 of ${rows.length} rows.</div>` : '';
+  const show = filtered.slice(0, 500);
+  const note = filtered.length > 500 ? `<div class="empty-placeholder-sm">Showing 500 of ${filtered.length} matches.</div>` : '';
   out.innerHTML = `<table class="db-grid"><thead><tr>${cols.map(c => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
-    <tbody>${rows.slice(0, 200).map(r => `<tr>${cols.map(c => `<td>${escapeHtml(String(r[c] ?? ''))}</td>`).join('')}</tr>`).join('')}</tbody></table>${note}`;
+    <tbody>${show.map(r => `<tr>${cols.map(c => `<td>${escapeHtml(String(r[c] ?? ''))}</td>`).join('')}</tr>`).join('')}</tbody></table>${note}`;
+}
+
+function showDbTableView(show) {
+  document.getElementById('db-discover-view').hidden = show;
+  document.getElementById('db-table-view').hidden = !show;
 }
 
 async function openDbResults(table, target) {
   if (target) dbCurrent = target;
-  const where = dbCurrent.engine === 'mysql' ? (dbCurrent.database || 'mysql') : (dbCurrent.database_file || 'sqlite');
-  document.getElementById('db-results-title').textContent = `${where} › ${table}`;
-  const sql = `SELECT * FROM ${dbQuoteIdent(table, dbCurrent.engine)} LIMIT 100`;
-  desk.dbOpen(table,sql);
+  dbCurrentTable = table;
+  document.getElementById('db-table-name').textContent = table;
+  const limit = document.getElementById('db-limit-select').value || '100';
+  const sql = `SELECT * FROM ${dbQuoteIdent(table, dbCurrent.engine)} LIMIT ${limit}`;
+  desk.dbOpen(table, sql);
   document.getElementById('db-sql-input').value = sql;
-  document.getElementById('modal-db-results').style.display = 'flex';
+  document.getElementById('db-filter-input').value = '';
+  showDbTableView(true);
   document.getElementById('db-results-table').innerHTML = '<div class="empty-placeholder-sm">Loading…</div>';
+  document.getElementById('db-row-count').textContent = '';
   try { renderDbResult(await runDbQuery(sql)); }
   catch (e) { document.getElementById('db-results-table').innerHTML = `<div class="empty-placeholder-sm" style="color:var(--red)">${escapeHtml(e.message)}</div>`; }
 }
@@ -3063,6 +3089,14 @@ function setupPhase2() {
     document.getElementById('db-results-table').innerHTML = '<div class="empty-placeholder-sm">Running…</div>';
     try { renderDbResult(await runDbQuery(sql)); }
     catch (e) { document.getElementById('db-results-table').innerHTML = `<div class="empty-placeholder-sm" style="color:var(--red)">${escapeHtml(e.message)}</div>`; }
+  });
+  document.getElementById('btn-db-back')?.addEventListener('click', () => showDbTableView(false));
+  document.getElementById('btn-db-refresh-tbl')?.addEventListener('click', () => { if (dbCurrentTable) openDbResults(dbCurrentTable); });
+  document.getElementById('db-limit-select')?.addEventListener('change', () => { if (dbCurrentTable) openDbResults(dbCurrentTable); });
+  let dbFilterTimer;
+  document.getElementById('db-filter-input')?.addEventListener('input', (e) => {
+    clearTimeout(dbFilterTimer);
+    dbFilterTimer = setTimeout(() => renderFilteredRows(dbAllRows, e.target.value), 200);
   });
 
   // Checkpoints panel

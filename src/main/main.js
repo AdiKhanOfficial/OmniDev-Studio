@@ -517,7 +517,7 @@ ipcMain.handle('update-settings', async (event, updates) => {
   for (const key of ['soundEnabled', 'allowEscape', 'allowDesktopControl']) {
     if (typeof updates[key] === 'boolean') allowed[key] = updates[key];
   }
-  if (['dark', 'light', 'midnight', 'ocean'].includes(updates.theme)) allowed.theme = updates.theme;
+  if (['dark', 'midnight', 'graphite', 'ocean', 'oled'].includes(updates.theme)) allowed.theme = updates.theme;
   if (updates.toolPolicies && typeof updates.toolPolicies === 'object') allowed.toolPolicies = updates.toolPolicies;
   const updated = settingsManager.update(allowed);
   if (previous.permissionMode !== updated.permissionMode) permissionsManager.clearSessionApprovals();
