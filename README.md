@@ -5,7 +5,7 @@
 # OmniDev Studio
 ### AI-powered desktop development workspace & MCP server
 
-[![Version](https://img.shields.io/badge/Version-1.4.0-60edc7?style=for-the-badge)](https://github.com/AdiKhanOfficial/OmniDev-Studio/releases)
+[![Version](https://img.shields.io/badge/Version-1.5.0-60edc7?style=for-the-badge)](https://github.com/AdiKhanOfficial/OmniDev-Studio/releases)
 [![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Electron](https://img.shields.io/badge/Electron-45.3.4-47848F?style=for-the-badge&logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![MCP](https://img.shields.io/badge/Protocol-Model%20Context%20Protocol%20(JSON--RPC%202.0)-007acc?style=for-the-badge)](https://modelcontextprotocol.io/)
@@ -28,7 +28,15 @@ With OmniDev Studio, an AI model can inspect a codebase, write and edit files su
 
 ---
 
-## 🆕 What's new in 1.4.0
+## 🆕 What's new in 1.5.0
+
+- **Light theme removed** — dark-only app; four themes remain: Midnight, Graphite, Ocean, OLED. Users on light auto-fallback to Midnight.
+- **Database table view in sidebar** — clicking a table opens results inline in the sidebar panel with live row filter, row-limit selector (50/100/500/1000), and SQL input instead of a modal dialog.
+- **Review: Accept All** — bulk-accept all pending AI file changes instead of one by one.
+- **Activity: Clear** — clear activity logs for the current workspace.
+- **Update check fix** — returns a friendly message in dev mode instead of an unhandled error.
+
+### Previous: 1.4.0
 
 ### Live screen sharing & desktop automation (`live_desktop`)
 - The connected AI can **see your primary screen in real time** and **click, scroll, type and show on-screen notes**, all through one MCP tool. This is the same kind of "AI that sees and uses your computer" automation that apps like **Sky** do, but OmniDev does it **through MCP**, so any MCP client you already use (Claude, ChatGPT, Codex and others) can drive your desktop.
@@ -46,7 +54,7 @@ With OmniDev Studio, an AI model can inspect a codebase, write and edit files su
 
 ### Interface polish
 - Activity rail switches panes instantly on press and shows a fast floating tooltip with each icon's name.
-- The **Theme** button is now an icon that cycles all five themes: Midnight, Graphite, Ocean, Light and OLED.
+- The **Theme** button is now an icon that cycles all four themes: Midnight, Graphite, Ocean and OLED.
 - The workspace home page is cleaner, with **Changes** (Git) and **Recent files** cards.
 - The bottom panel (Terminal / AI Execution Log / Server Output) starts collapsed for more editor space.
 - Redesigned minimize, maximize/restore and close buttons.
