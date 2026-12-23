@@ -2214,6 +2214,12 @@ button.tree-row:not(:hover):not(.selected) { background: transparent; }
   --border:#274b6b; --border-focus:#5fc8ff; --text-main:#cfe3f5; --text-bright:#f0f8ff;
   --text-muted:#8fb0cc; --blue:#2a6f97; --blue-hover:#8fd4ff; --brand-accent:#5fc8ff; --accent-action-hover:#2a6f97;
 }
+:root[data-theme="oled"] {
+  --bg-app:#000000; --bg-header:#0a0e12; --bg-sidebar:#060a0e; --bg-editor:#000000;
+  --bg-panel:#060a0e; --bg-statusbar:#0a0e12; --bg-card:#111617; --bg-hover:#1a2228;
+  --border:#1e282f; --border-focus:#60edc7; --text-main:#d6e2e2; --text-bright:#f4ffff;
+  --text-muted:#8fa8a8; --blue:#1f7a5e; --blue-hover:#88f0d4; --brand-accent:#60edc7; --accent-action-hover:#2b8f70;
+}
 
 /* Tools pane — category groups */
 .tools-group { border-bottom: 1px solid var(--border); }

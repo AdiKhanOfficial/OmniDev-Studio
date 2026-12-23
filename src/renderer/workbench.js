@@ -1434,7 +1434,6 @@ const desk = (() => {
       midnight: ['#11111a', '#222234', '#a996ff'],
       graphite: ['#101216', '#1c2129', '#53e2bc'],
       ocean: ['#0d1b2a', '#1b3450', '#5fc8ff'],
-      light: ['#ffffff', '#e0e0ee', '#6249bd'],
       oled: ['#000000', '#111617', '#60edc7'],
     };
     const swatches = wbBox('wb-swatches');
