@@ -1,7 +1,7 @@
 {
   "name": "omnidev-studio",
   "productName": "OmniDev Studio",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "OmniDev Studio - AI-powered desktop development workspace and MCP server",
   "main": "src/main/main.js",
   "scripts": {
